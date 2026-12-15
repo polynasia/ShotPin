@@ -1,0 +1,64 @@
+package com.polynasia.shotpin.map.google
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
+import com.polynasia.shotpin.map.MapCamera
+import com.polynasia.shotpin.map.MapMarker
+import com.polynasia.shotpin.map.MapRenderer
+import com.polynasia.shotpin.map.markerHue
+
+object GoogleMapRenderer : MapRenderer {
+    @Composable
+    override fun Map(
+        markers: List<MapMarker>,
+        camera: MapCamera?,
+        showMyLocation: Boolean,
+        onMarkerClick: (Long) -> Unit,
+        modifier: Modifier,
+    ) {
+        val cameraState = rememberCameraPositionState()
+        LaunchedEffect(camera) {
+            camera ?: return@LaunchedEffect
+            cameraState.animate(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(camera.target.latitude, camera.target.longitude),
+                    camera.zoom,
+                ),
+            )
+        }
+        GoogleMap(
+            modifier = modifier,
+            cameraPositionState = cameraState,
+            properties = MapProperties(isMyLocationEnabled = showMyLocation),
+            // The app has its own "my location" button that also re-centers the camera.
+            uiSettings = MapUiSettings(myLocationButtonEnabled = false, zoomControlsEnabled = false),
+        ) {
+            markers.forEach { marker ->
+                key(marker.id) {
+                    Marker(
+                        state = rememberUpdatedMarkerState(
+                            position = LatLng(marker.position.latitude, marker.position.longitude),
+                        ),
+                        title = marker.title,
+                        icon = BitmapDescriptorFactory.defaultMarker(markerHue(marker.colorArgb)),
+                        onClick = {
+                            onMarkerClick(marker.id)
+                            false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

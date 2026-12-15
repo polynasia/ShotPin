@@ -1,0 +1,78 @@
+# ShotPin — Status
+
+Current technical state. Behaviour and scope: `docs/SPEC.md`.
+
+## Environment
+- JDK 21 (the sandbox has it preinstalled; Android Studio brings its own).
+  Bytecode target is Java 17.
+- Android SDK: platform `android-37.2`, build-tools `36.0.0`, platform-tools.
+- Gradle via wrapper (`gradle/wrapper/gradle-wrapper.properties`, checksum pinned).
+- Network: Google Maven, Maven Central, `services.gradle.org` and `downloads.gradle.org`
+  must be reachable. The Gradle Plugin Portal is not needed and not used.
+
+### Sandbox setup
+```
+./tools/setup-sandbox.sh
+```
+Installs the SDK to `/opt/android-sdk` (or `$ANDROID_HOME`) and adds `sdk.dir` and an
+empty `MAPS_API_KEY` to `local.properties` if missing. Safe to repeat.
+
+## Commands
+Build, lint and unit tests in one run (repo root):
+```
+./gradlew --no-daemon --max-workers=1 assembleDebug lintDebug testDebugUnitTest
+```
+- `--max-workers=1` keeps parallel downloads low: Maven Central answers bursts from the
+  sandbox with HTTP 429. If the run still fails with "429 Too Many Requests", wait
+  ~30 s and run the same command again; downloads already done stay cached.
+- Warnings are errors: Kotlin `allWarningsAsErrors`, lint `warningsAsErrors`. Lint checks
+  that only report newer versions or API levels are disabled in `app/build.gradle.kts`.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Not runnable in the sandbox
+- Instrumented tests (`androidTest`) and anything on a real device or emulator: map
+  display, GPS fix, voice input, camera, sharing to other apps, Auto Backup.
+  These are tested by the owner on his phone and reported as "not tested" here.
+- Unit tests use Robolectric for Room (in-memory database) and plain JUnit for logic.
+  On first run Robolectric downloads its Android runtime jar (~220 MB) into
+  `~/.m2/repository`; `app/build.gradle.kts` points it at `repo.maven.apache.org`
+  because its default host is blocked in the sandbox. A failure "Failed to fetch maven
+  artifact ... 429" is throttling: wait and run the command again.
+
+## Versions and dependencies
+- Version source: `app/build.gradle.kts`, `defaultConfig` (`versionName`, `versionCode`).
+  Every delivery bumps the patch number and `versionCode` by 1.
+- All dependency and plugin versions: `gradle/libs.versions.toml`.
+- AGP 9 compiles Kotlin itself; the root `build.gradle.kts` declares the Kotlin plugin
+  with `apply false` only to pin the Kotlin version used by AGP, Compose and KSP.
+- `compileSdk` 37.2 (`release(37) { minorApiLevel = 2 }`) because current AndroidX and
+  maps-compose 10 require at least 37.1; `targetSdk` 36, `minSdk` 29.
+- Room schema exports: `app/schemas/` (committed; needed for future migrations).
+
+## Maps API key
+- Read from `MAPS_API_KEY` in the untracked `local.properties` (repo root) into the
+  manifest placeholder and `BuildConfig.HAS_MAPS_API_KEY`. Empty key: the build works,
+  the map stays empty and the app shows a hint.
+- The key is restricted to package `com.polynasia.shotpin` plus the debug SHA-1 of each of
+  the owner's PCs. Read a PC's SHA-1 with `gradlew signingReport` (variant `debug`,
+  line `SHA1`); details in `README.md`.
+
+## Code map
+- `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `MapCamera`);
+  `map/google/GoogleMapRenderer.kt` is the only Google Maps code. Provider choice:
+  `AppContainer.mapRenderer`.
+- `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
+  database with default-category seeding. `data/SpotRepository.kt` on top.
+- `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
+  the last known location.
+- `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
+- `ui/`: Compose screens `map/` and `list/`, navigation in `MainActivity`.
+- Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
+
+## Tests
+Last updated in 0.1.0: 10 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+4 `ShotPinDatabaseTest`), all green.
+
+## Version history
+- 0.1.0: project skeleton; map with location and "pin here", markers by category,
+  spot list with sharing, Room data model, Auto Backup rules.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShotPin</string>
+    <string name="action_pin_here">Pin here</string>
+    <string name="action_show_list">Spot list</string>
+    <string name="action_my_location">My location</string>
+    <string name="action_back">Back</string>
+    <string name="action_share">Share</string>
+    <string name="title_spots">Spots</string>
+    <string name="msg_pin_saved">Spot saved</string>
+    <string name="msg_no_location">Current location not available yet</string>
+    <string name="msg_location_permission">Location permission is needed to pin spots at your position.</string>
+    <string name="action_grant_permission">Grant</string>
+    <string name="msg_no_maps_key">No Maps API key configured. The map stays empty; see README.</string>
+    <string name="msg_no_spots">No spots yet. Pin one on the map.</string>
+    <string name="label_no_description">No description</string>
+    <string name="label_uncategorized">Uncategorized</string>
+    <string name="share_chooser_title">Share spot</string>
+</resources>

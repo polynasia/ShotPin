@@ -1,0 +1,50 @@
+package com.polynasia.shotpin.data.db
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SpotDao {
+    @Query("SELECT * FROM spots ORDER BY createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<SpotEntity>>
+
+    @Query("SELECT * FROM spots WHERE id = :id")
+    suspend fun getById(id: Long): SpotEntity?
+
+    @Insert
+    suspend fun insert(spot: SpotEntity): Long
+
+    @Update
+    suspend fun update(spot: SpotEntity)
+
+    @Delete
+    suspend fun delete(spot: SpotEntity)
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Insert
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Delete
+    suspend fun delete(category: CategoryEntity)
+}
+
+@Dao
+interface PhotoDao {
+    @Query("SELECT * FROM photos WHERE spotId = :spotId ORDER BY createdAt, id")
+    fun observeForSpot(spotId: Long): Flow<List<PhotoEntity>>
+
+    @Query("SELECT COUNT(*) FROM photos WHERE spotId = :spotId")
+    suspend fun countForSpot(spotId: Long): Int
+
+    @Insert
+    suspend fun insert(photo: PhotoEntity): Long
+}
