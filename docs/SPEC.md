@@ -30,13 +30,16 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## Categories
 - [done] Default set on first start: Landscape, Macro, Urban, Wildlife, Other.
-- [open] Add, rename, recolor, reorder, delete. Deleting a category keeps its spots
-  as uncategorized.
+- [done] Add, rename, recolor (palette), reorder, delete (screen reached from the list).
+  Names must be unique (case-insensitive). Deleting a category keeps its spots as
+  uncategorized.
 
 ## List
 - [done] All spots, newest first, with description, category and age.
 - [done] Tap opens the spot.
-- [open] Filter by category.
+- [done] Filter by category: chips for each category plus "Uncategorized", several at
+  once; no selection shows all. The same filter applies to the map and stays for the
+  app session.
 
 ## Sharing and export
 - [done] Share a single spot as description plus Google Maps link (list row, editor).

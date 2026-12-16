@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.polynasia.shotpin.ShotPinApp
+import com.polynasia.shotpin.ui.categories.CategoriesScreen
 import com.polynasia.shotpin.ui.list.SpotListScreen
 import com.polynasia.shotpin.ui.map.MapScreen
 import com.polynasia.shotpin.ui.spot.SpotEditorScreen
@@ -47,7 +48,11 @@ class MainActivity : ComponentActivity() {
                         SpotListScreen(
                             onBack = { entry.back() },
                             onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
+                            onManageCategories = { entry.navigate(ROUTE_CATEGORIES) },
                         )
+                    }
+                    composable(ROUTE_CATEGORIES) { entry ->
+                        CategoriesScreen(onBack = { entry.back() })
                     }
                     composable(
                         "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}",
@@ -64,5 +69,6 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_MAP = "map"
         const val ROUTE_LIST = "list"
         const val ROUTE_SPOT = "spot"
+        const val ROUTE_CATEGORIES = "categories"
     }
 }

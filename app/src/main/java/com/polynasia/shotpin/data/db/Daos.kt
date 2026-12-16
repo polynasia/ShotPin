@@ -39,8 +39,17 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY sortOrder, name")
     fun observeAll(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories ORDER BY sortOrder, name")
+    suspend fun getAll(): List<CategoryEntity>
+
     @Insert
     suspend fun insert(category: CategoryEntity): Long
+
+    @Update
+    suspend fun update(category: CategoryEntity)
+
+    @Update
+    suspend fun updateAll(categories: List<CategoryEntity>)
 
     @Delete
     suspend fun delete(category: CategoryEntity)

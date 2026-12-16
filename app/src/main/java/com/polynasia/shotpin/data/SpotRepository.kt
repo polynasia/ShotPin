@@ -36,6 +36,27 @@ class SpotRepository(private val database: ShotPinDatabase, val photoStore: Phot
 
     fun observeSpot(id: Long): Flow<SpotEntity?> = spotDao.observeById(id)
 
+    suspend fun addCategory(name: String, colorArgb: Int): Long = database.withTransaction {
+        val next = (categoryDao.getAll().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        categoryDao.insert(CategoryEntity(name = name.trim(), colorArgb = colorArgb, sortOrder = next))
+    }
+
+    suspend fun updateCategory(category: CategoryEntity, name: String, colorArgb: Int) =
+        categoryDao.update(category.copy(name = name.trim(), colorArgb = colorArgb))
+
+    /** Spots of a deleted category stay, uncategorized (foreign key SET NULL). */
+    suspend fun deleteCategory(category: CategoryEntity) = categoryDao.delete(category)
+
+    /** Moves a category one place up (-1) or down (+1); renumbers so orders stay unique. */
+    suspend fun moveCategory(categoryId: Long, direction: Int) = database.withTransaction {
+        val ordered = categoryDao.getAll().toMutableList()
+        val from = ordered.indexOfFirst { it.id == categoryId }
+        val to = from + direction
+        if (from < 0 || to !in ordered.indices) return@withTransaction
+        ordered.add(to, ordered.removeAt(from))
+        categoryDao.updateAll(ordered.mapIndexed { index, category -> category.copy(sortOrder = index) })
+    }
+
     suspend fun updateDetails(
         id: Long,
         description: String,

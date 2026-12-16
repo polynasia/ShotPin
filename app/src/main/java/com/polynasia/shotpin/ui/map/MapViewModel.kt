@@ -10,7 +10,9 @@ import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapCamera
 import com.polynasia.shotpin.map.MapMarker
+import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.model.GeoPoint
+import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 class MapViewModel(
     private val repository: SpotRepository,
     private val locationProvider: LocationProvider,
+    private val filter: CategoryFilter,
 ) : ViewModel() {
 
     sealed interface Event {
@@ -31,15 +34,23 @@ class MapViewModel(
         data object NoLocation : Event
     }
 
+    val categories: StateFlow<List<CategoryEntity>> =
+        repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val selection: StateFlow<Set<Long>> =
+        combine(filter.selected, repository.categories, CategoryFilter::effective)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val markers: StateFlow<List<MapMarker>> =
-        combine(repository.spots, repository.categories) { spots, categories ->
+        combine(repository.spots, repository.categories, filter.selected) { spots, categories, selected ->
             val colors = categories.associate { it.id to it.colorArgb }
-            spots.map { spot ->
+            val active = CategoryFilter.effective(selected, categories)
+            spots.filter { CategoryFilter.matches(it.categoryId, active) }.map { spot ->
                 MapMarker(
                     id = spot.id,
                     position = GeoPoint(spot.latitude, spot.longitude),
                     title = spot.description,
-                    colorArgb = colors[spot.categoryId] ?: UNCATEGORIZED_COLOR,
+                    colorArgb = colors[spot.categoryId] ?: CategoryFilter.UNCATEGORIZED_COLOR,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -55,6 +66,10 @@ class MapViewModel(
 
     private var lastLocation: GeoPoint? = null
     private var cameraRequests = 0L
+
+    fun toggleFilter(key: Long) = filter.toggle(key)
+
+    fun clearFilter() = filter.clear()
 
     fun hasLocationPermission(): Boolean = locationProvider.hasPermission()
 
@@ -90,12 +105,11 @@ class MapViewModel(
 
     companion object {
         const val DEFAULT_ZOOM = 16f
-        const val UNCATEGORIZED_COLOR = 0xFFD32F2F.toInt()
 
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as ShotPinApp).container
-                MapViewModel(container.spotRepository, container.locationProvider)
+                MapViewModel(container.spotRepository, container.locationProvider, container.categoryFilter)
             }
         }
     }

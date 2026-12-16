@@ -7,6 +7,7 @@ import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.google.GoogleMapRenderer
+import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ class AppContainer(context: Context) {
 
     val spotRepository = SpotRepository(database, PhotoStore(context))
     val locationProvider = LocationProvider(context)
+    val categoryFilter = CategoryFilter()
 
     /** For writes that must finish even when the screen that started them is gone. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

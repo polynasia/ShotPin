@@ -43,6 +43,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.BuildConfig
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.map.MapRenderer
+import com.polynasia.shotpin.ui.filter.CategoryFilter
+import com.polynasia.shotpin.ui.filter.CategoryFilterRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +55,8 @@ fun MapScreen(
     viewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
 ) {
     val markers by viewModel.markers.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
     val camera by viewModel.camera.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -133,6 +137,14 @@ fun MapScreen(
                 modifier = Modifier.fillMaxSize(),
             )
             Column(Modifier.fillMaxWidth()) {
+                CategoryFilterRow(
+                    categories = categories,
+                    selected = selection,
+                    onToggle = viewModel::toggleFilter,
+                    onClear = viewModel::clearFilter,
+                    uncategorizedColor = CategoryFilter.UNCATEGORIZED_COLOR,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
                 if (!BuildConfig.HAS_MAPS_API_KEY) {
                     Banner(text = stringResource(R.string.msg_no_maps_key))
                 }

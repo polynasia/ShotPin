@@ -28,6 +28,8 @@ Build, lint and unit tests in one run (repo root):
 - Warnings are errors: Kotlin `allWarningsAsErrors`, lint `warningsAsErrors`. Lint checks
   that only report newer versions or API levels are disabled in `app/build.gradle.kts`.
 - APK: `app/build/outputs/apk/debug/app-debug.apk`.
+- `kspDebugKotlin` failing with "Number of loaded files in snapshots differs" is a KSP
+  incremental-cache glitch: `rm -rf app/build/kspCaches` and run again.
 
 ## Not runnable in the sandbox
 - Instrumented tests (`androidTest`) and anything on a real device or emulator: map
@@ -74,6 +76,12 @@ Build, lint and unit tests in one run (repo root):
   at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
   screen; a mutex plus reading state under it keeps the newest value and blocks writes
   after delete.
+- `ui/filter/CategoryFilter.kt`: session-wide filter (`AppContainer.categoryFilter`) used
+  by list and map; `UNCATEGORIZED` = -1 is the key for spots without category;
+  `effective()` drops deleted categories so a filter cannot get stuck hiding everything.
+- `ui/categories/`: category management. `SpotRepository.moveCategory` renumbers all
+  sort orders in one transaction. The screen's category list is null until loaded so a
+  dialog restored after process death is not closed as "deleted".
 - `data/PhotoStore.kt`: photo files in `files/photos/` (UUID names), camera targets via
   `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`), import from
   picker URIs. `SpotRepository.deleteSpot` lists and deletes in one Room transaction and
@@ -86,14 +94,15 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.2: 24 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
-4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 3 `DescriptionTextTest`,
-6 `SpotEditorViewModelTest`), all green.
+Last updated in 0.1.3: 32 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
+4 `CategoryFilterTest`, 3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.3: category management; category filter for list and map.
 - 0.1.2: photos per spot (camera, photo picker, thumbnails, viewer, delete).
 - 0.1.1: spot editor (text, dictation, category, delete, share, open in map app); marker
   tap, list tap and "pin here" open it.
