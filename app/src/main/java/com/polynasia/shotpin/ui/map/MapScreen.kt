@@ -49,6 +49,7 @@ import com.polynasia.shotpin.map.MapRenderer
 fun MapScreen(
     mapRenderer: MapRenderer,
     onShowList: () -> Unit,
+    onOpenSpot: (Long) -> Unit,
     viewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
 ) {
     val markers by viewModel.markers.collectAsStateWithLifecycle()
@@ -79,15 +80,13 @@ fun MapScreen(
         }
     }
 
-    val pinSavedText = stringResource(R.string.msg_pin_saved)
     val noLocationText = stringResource(R.string.msg_no_location)
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { event ->
-            val message = when (event) {
-                MapViewModel.Event.PinSaved -> pinSavedText
-                MapViewModel.Event.NoLocation -> noLocationText
+            when (event) {
+                is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
+                MapViewModel.Event.NoLocation -> snackbar.showSnackbar(noLocationText)
             }
-            snackbar.showSnackbar(message)
         }
     }
 
@@ -130,7 +129,7 @@ fun MapScreen(
                 markers = markers,
                 camera = camera,
                 showMyLocation = hasPermission,
-                onMarkerClick = {},
+                onMarkerClick = onOpenSpot,
                 modifier = Modifier.fillMaxSize(),
             )
             Column(Modifier.fillMaxWidth()) {

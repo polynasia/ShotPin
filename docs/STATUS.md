@@ -66,13 +66,28 @@ Build, lint and unit tests in one run (repo root):
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
   the last known location.
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
-- `ui/`: Compose screens `map/` and `list/`, navigation in `MainActivity`.
+- `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
+  Navigation runs only from the RESUMED back-stack entry: screens stay tappable while
+  animating out, and a double tap would otherwise pop the start destination (blank app)
+  or stack two editors for one spot (the stale one overwrites newer text).
+- `ui/spot/SpotEditorViewModel.kt`: autosave (description debounced 500 ms, other fields
+  at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
+  screen; a mutex plus reading state under it keeps the newest value and blocks writes
+  after delete.
+- `voice/SpeechInput.kt`: `SpeechRecognizer`, `de-DE`, `EXTRA_PREFER_OFFLINE`. Needs
+  `RECORD_AUDIO` (asked at first use) and the `<queries>` entry for `RecognitionService`
+  in the manifest (Android 11+ package visibility).
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.0: 10 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
-4 `ShotPinDatabaseTest`), all green.
+Last updated in 0.1.1: 19 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+4 `ShotPinDatabaseTest`, 3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
+`SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
+a suspended test lets `runTest` jump virtual time and run the debounced save, which would
+hide a broken `flush()`.
 
 ## Version history
+- 0.1.1: spot editor (text, dictation, category, delete, share, open in map app); marker
+  tap, list tap and "pin here" open it.
 - 0.1.0: project skeleton; map with location and "pin here", markers by category,
   spot list with sharing, Room data model, Auto Backup rules.

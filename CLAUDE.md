@@ -25,6 +25,11 @@ read in full at every session start.
 - Map, GPS, voice input and camera cannot run in the sandbox: implement, build and
   unit-test the logic, then mark them "not tested" for the owner's device test.
 
+## Model choice
+- Reviews: every delivery package is reviewed before its commit by a review agent on
+  Opus (owner's standing request); a second agent checks its findings against the code
+  to drop false alarms. Report the outcome in the delivery summary.
+
 ## Delivery additions
 - Fixed closing line of every delivery message to the owner:
   "git pull, then Gradle sync in Android Studio".

@@ -1,8 +1,8 @@
 package com.polynasia.shotpin.ui.list
 
-import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,12 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.R
-import com.polynasia.shotpin.share.MapsLinks
+import com.polynasia.shotpin.ui.spot.shareSpot
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpotListScreen(
     onBack: () -> Unit,
+    onOpenSpot: (Long) -> Unit,
     viewModel: SpotListViewModel = viewModel(factory = SpotListViewModel.Factory),
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
@@ -70,6 +71,7 @@ fun SpotListScreen(
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
             items(items, key = { it.id }) { item ->
                 ListItem(
+                    modifier = Modifier.clickable { onOpenSpot(item.id) },
                     supportingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -89,13 +91,7 @@ fun SpotListScreen(
                         }
                     },
                     trailingContent = {
-                        IconButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, MapsLinks.googleMapsUrl(item.position))
-                            }
-                            context.startActivity(Intent.createChooser(send, chooserTitle))
-                        }) {
+                        IconButton(onClick = { shareSpot(context, item.position, item.description, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
                     },

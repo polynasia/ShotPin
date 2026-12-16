@@ -7,7 +7,6 @@
     <string name="action_back">Back</string>
     <string name="action_share">Share</string>
     <string name="title_spots">Spots</string>
-    <string name="msg_pin_saved">Spot saved</string>
     <string name="msg_no_location">Current location not available yet</string>
     <string name="msg_location_permission">Location permission is needed to pin spots at your position.</string>
     <string name="action_grant_permission">Grant</string>
@@ -16,4 +15,18 @@
     <string name="label_no_description">No description</string>
     <string name="label_uncategorized">Uncategorized</string>
     <string name="share_chooser_title">Share spot</string>
+    <string name="title_spot">Spot</string>
+    <string name="label_description">Description</string>
+    <string name="label_category">Category</string>
+    <string name="action_dictate">Dictate</string>
+    <string name="action_stop_dictation">Stop dictation</string>
+    <string name="msg_listening">Listening…</string>
+    <string name="msg_voice_no_match">No speech recognized</string>
+    <string name="msg_voice_error">Voice input failed</string>
+    <string name="action_open_in_maps">Open in map app</string>
+    <string name="msg_no_map_app">No map app found</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="title_delete_spot">Delete spot?</string>
+    <string name="msg_delete_spot">The spot and its description are removed permanently.</string>
 </resources>

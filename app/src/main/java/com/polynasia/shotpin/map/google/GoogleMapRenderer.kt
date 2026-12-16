@@ -54,7 +54,8 @@ object GoogleMapRenderer : MapRenderer {
                         icon = BitmapDescriptorFactory.defaultMarker(markerHue(marker.colorArgb)),
                         onClick = {
                             onMarkerClick(marker.id)
-                            false
+                            // Consumed: the app opens the spot instead of the info window.
+                            true
                         },
                     )
                 }

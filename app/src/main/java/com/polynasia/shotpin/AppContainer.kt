@@ -6,6 +6,9 @@ import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.google.GoogleMapRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** Manual dependency wiring; small enough that a DI framework would not pay off. */
 class AppContainer(context: Context) {
@@ -13,6 +16,9 @@ class AppContainer(context: Context) {
 
     val spotRepository = SpotRepository(database)
     val locationProvider = LocationProvider(context)
+
+    /** For writes that must finish even when the screen that started them is gone. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Single switch point for the map provider. */
     val mapRenderer: MapRenderer = GoogleMapRenderer

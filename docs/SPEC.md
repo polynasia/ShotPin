@@ -8,18 +8,21 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## Map
 - [done] Opens on the current location (location permission requested on first start).
-- [done] "Pin here" saves a spot at the current position immediately; no dialog blocks it.
+- [done] "Pin here" saves a spot at the current position immediately, then opens it for
+  details; going back right away keeps it as it is.
 - [done] "My location" re-centers the map.
 - [done] Markers for all spots, colored by category (uncategorized: red).
-- [open] Tapping a marker opens the spot.
+- [done] Tapping a marker opens the spot.
 - [done] Without a Maps API key the app still runs; the map stays empty and a hint is shown.
 - The map is used only through `MapRenderer`; Google Maps is the first implementation,
   further providers can be added without touching screens or data.
 
 ## Spot
 - [done] Fields: position, description, category (optional), created/updated time.
-- [open] Edit screen: description by text or by voice (Android `SpeechRecognizer`,
-  German, offline if the device supports it); category; delete.
+- [done] Edit screen: description by text or by voice (Android `SpeechRecognizer`,
+  German, on-device if the device supports it; dictated text is appended); category;
+  delete with confirmation. Changes save automatically (text after a short typing
+  pause, everything else at once; leaving the screen saves pending text).
 - [open] Photos per spot: take with the camera or pick from the gallery. Files are copied
   to app-specific storage (`files/photos/`); the database stores only file names.
   Deleting a spot deletes its photo files.
@@ -31,11 +34,12 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## List
 - [done] All spots, newest first, with description, category and age.
-- [open] Filter by category; tap opens the spot.
+- [done] Tap opens the spot.
+- [open] Filter by category.
 
 ## Sharing and export
-- [done] Share a single spot as a Google Maps link (list row).
-- [open] Open a single spot via `geo:` intent in another map app.
+- [done] Share a single spot as description plus Google Maps link (list row, editor).
+- [done] Open a single spot via `geo:` intent in a map app (editor).
 - [open] Export all (or filtered) spots as KML with one folder per category, for import
   into Google My Maps (layers = categories). CSV as a simpler alternative.
 

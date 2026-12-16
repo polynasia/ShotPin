@@ -28,4 +28,15 @@ class SpotRepository(database: ShotPinDatabase) {
             updatedAt = now,
         ),
     )
+
+    fun observeSpot(id: Long): Flow<SpotEntity?> = spotDao.observeById(id)
+
+    suspend fun updateDetails(
+        id: Long,
+        description: String,
+        categoryId: Long?,
+        now: Long = System.currentTimeMillis(),
+    ) = spotDao.updateDetails(id, description.trim(), categoryId, now)
+
+    suspend fun deleteSpot(id: Long) = spotDao.deleteById(id)
 }

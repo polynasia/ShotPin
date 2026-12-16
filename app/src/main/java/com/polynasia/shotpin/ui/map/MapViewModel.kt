@@ -26,7 +26,10 @@ class MapViewModel(
     private val locationProvider: LocationProvider,
 ) : ViewModel() {
 
-    enum class Event { PinSaved, NoLocation }
+    sealed interface Event {
+        data class PinSaved(val spotId: Long) : Event
+        data object NoLocation : Event
+    }
 
     val markers: StateFlow<List<MapMarker>> =
         combine(repository.spots, repository.categories) { spots, categories ->
@@ -66,7 +69,7 @@ class MapViewModel(
         }
     }
 
-    /** Saves a spot at the current position right away; details are added afterwards. */
+    /** Saves a spot at the current position right away; the editor then opens for details. */
     fun pinHere() {
         if (_busy.value) return
         viewModelScope.launch {
@@ -77,8 +80,7 @@ class MapViewModel(
                     events.send(Event.NoLocation)
                 } else {
                     lastLocation = location
-                    repository.createSpot(location)
-                    events.send(Event.PinSaved)
+                    events.send(Event.PinSaved(repository.createSpot(location)))
                 }
             } finally {
                 _busy.value = false
