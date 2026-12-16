@@ -64,6 +64,20 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   written (the state after a cloud Auto Backup restore). Restoring twice changes nothing;
   an interrupted restore is completed by running it again.
 
+## Appearance
+- [done] Dark only. Fixed base colors (background #121417, surfaces #1C1F24, cards
+  #2A2F36, lines #3A414C, text #ECEEF1 / #C3C8CF / #9AA1AB / #8B939E, error #E88A80);
+  dialogs and menus use #1C1F24.
+- [done] Accent color in Settings (gear on the map): 12 colors in a 3 x 4 grid, one color
+  family per row, taken over from ReelSeek; default Tropical teal; unknown keys fall back
+  to it. Plus "System (wallpaper)" on Android 12+ (Material You colors, still dark).
+  Applies at once; stored as `ui.accent` and included in Auto Backup.
+- [done] Launcher icon and splash are Coral; text cursor and selection handles stay
+  Tropical teal whatever accent is chosen.
+- [done] Dark map style.
+- [open] Light mode (and a light map style): needs a light set of base colors and light
+  variants of the 12 accents (all fail 4.5:1 as text on white).
+
 ## Later (not in the MVP)
 - App shortcut and Quick Settings tile for "pin here" without opening the map.
 - More map providers (e.g. MapLibre / OpenStreetMap).

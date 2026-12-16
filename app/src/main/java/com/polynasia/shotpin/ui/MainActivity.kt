@@ -1,6 +1,12 @@
 package com.polynasia.shotpin.ui
 
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.polynasia.shotpin.ui.settings.SettingsScreen
+import com.polynasia.shotpin.ui.theme.AccentPalette
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,11 +43,17 @@ import com.polynasia.shotpin.ui.theme.ShotPinTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Dark only: light system-bar icons regardless of the system's light/dark setting.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val container = (application as ShotPinApp).container
         val mapRenderer = container.mapRenderer
         setContent {
-            ShotPinTheme {
+            val accentKey by container.settings.accentKey.collectAsStateWithLifecycle()
+            val choice = AccentPalette.resolve(accentKey, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            ShotPinTheme(choice) {
                 val navController = rememberNavController()
                 val resultSnackbar = remember { SnackbarHostState() }
                 val resources = LocalResources.current
@@ -64,6 +76,7 @@ class MainActivity : ComponentActivity() {
                             MapScreen(
                                 mapRenderer = mapRenderer,
                                 onShowList = { entry.navigate(ROUTE_LIST) },
+                                onShowSettings = { entry.navigate(ROUTE_SETTINGS) },
                                 onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
                             )
                         }
@@ -76,6 +89,9 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(ROUTE_CATEGORIES) { entry ->
                             CategoriesScreen(onBack = { entry.back() })
+                        }
+                        composable(ROUTE_SETTINGS) { entry ->
+                            SettingsScreen(settings = container.settings, onBack = { entry.back() })
                         }
                         composable(
                             "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}",
@@ -114,5 +130,6 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_LIST = "list"
         const val ROUTE_SPOT = "spot"
         const val ROUTE_CATEGORIES = "categories"
+        const val ROUTE_SETTINGS = "settings"
     }
 }

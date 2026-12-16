@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.R
+import com.polynasia.shotpin.ui.theme.FixedCursorColor
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.ui.filter.ColorDot
 
@@ -178,6 +180,7 @@ private fun CategoryDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.label_name)) },
+                    colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
                     singleLine = true,
                     isError = name.isNotBlank() && !valid,
                     supportingText = if (name.isNotBlank() && !valid) {

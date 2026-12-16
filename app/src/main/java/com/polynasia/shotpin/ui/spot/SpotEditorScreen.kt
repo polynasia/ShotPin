@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,6 +83,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.polynasia.shotpin.R
+import com.polynasia.shotpin.ui.theme.FixedCursorColor
 import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
@@ -217,6 +219,7 @@ fun SpotEditorScreen(
                 value = state.description,
                 onValueChange = viewModel::onDescriptionChange,
                 label = { Text(stringResource(R.string.label_description)) },
+                colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {

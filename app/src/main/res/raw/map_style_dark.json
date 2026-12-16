@@ -1,0 +1,17 @@
+[
+  { "elementType": "geometry", "stylers": [{ "color": "#1c1f24" }] },
+  { "elementType": "labels.icon", "stylers": [{ "visibility": "off" }] },
+  { "elementType": "labels.text.fill", "stylers": [{ "color": "#9aa1ab" }] },
+  { "elementType": "labels.text.stroke", "stylers": [{ "color": "#121417" }] },
+  { "featureType": "administrative", "elementType": "geometry", "stylers": [{ "color": "#3a414c" }] },
+  { "featureType": "administrative.locality", "elementType": "labels.text.fill", "stylers": [{ "color": "#c3c8cf" }] },
+  { "featureType": "poi", "elementType": "labels.text.fill", "stylers": [{ "color": "#8b939e" }] },
+  { "featureType": "poi.park", "elementType": "geometry", "stylers": [{ "color": "#1d2a24" }] },
+  { "featureType": "road", "elementType": "geometry", "stylers": [{ "color": "#2a2f36" }] },
+  { "featureType": "road", "elementType": "geometry.stroke", "stylers": [{ "color": "#121417" }] },
+  { "featureType": "road.highway", "elementType": "geometry", "stylers": [{ "color": "#3a414c" }] },
+  { "featureType": "road", "elementType": "labels.text.fill", "stylers": [{ "color": "#9aa1ab" }] },
+  { "featureType": "transit", "elementType": "geometry", "stylers": [{ "color": "#2a2f36" }] },
+  { "featureType": "water", "elementType": "geometry", "stylers": [{ "color": "#0d1a26" }] },
+  { "featureType": "water", "elementType": "labels.text.fill", "stylers": [{ "color": "#8b939e" }] }
+]

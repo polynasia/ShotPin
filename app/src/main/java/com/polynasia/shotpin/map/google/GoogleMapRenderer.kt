@@ -5,12 +5,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.polynasia.shotpin.R
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -28,9 +32,14 @@ object GoogleMapRenderer : MapRenderer {
         markers: List<MapMarker>,
         camera: MapCamera?,
         showMyLocation: Boolean,
+        darkStyle: Boolean,
         onMarkerClick: (Long) -> Unit,
         modifier: Modifier,
     ) {
+        val context = LocalContext.current
+        val style = remember(darkStyle) {
+            if (darkStyle) MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) else null
+        }
         val cameraState = rememberCameraPositionState()
         // Saved with the camera position: returning to the map must not replay an old move
         // over where the user had panned to.
@@ -49,7 +58,10 @@ object GoogleMapRenderer : MapRenderer {
         GoogleMap(
             modifier = modifier,
             cameraPositionState = cameraState,
-            properties = MapProperties(isMyLocationEnabled = showMyLocation),
+            properties = MapProperties(
+                isMyLocationEnabled = showMyLocation,
+                mapStyleOptions = style,
+            ),
             // The app has its own "my location" button that also re-centers the camera.
             uiSettings = MapUiSettings(myLocationButtonEnabled = false, zoomControlsEnabled = false),
         ) {

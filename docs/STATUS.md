@@ -83,6 +83,14 @@ Build, lint and unit tests in one run (repo root):
   at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
   screen; a mutex plus reading state under it keeps the newest value and blocks writes
   after delete.
+- `ui/theme/`: `AccentPalette.kt` is plain Kotlin (accents, `BaseColors.DARK`,
+  `contrastRatio`, key resolution incl. "system"); `Theme.kt` builds the M3 scheme
+  (`fixedScheme` sets every role standard components read, so nothing is Material purple)
+  and provides `LocalShotPinColors` (accentText, extra text grays). A light mode later adds
+  `BaseColors.LIGHT` and light accent values. Selection handles are provided inside
+  `MaterialTheme` (it overrides them otherwise); the cursor color is passed per text field.
+- `data/settings/AppSettings.kt`: SharedPreferences file `settings` (in the backup rules),
+  key `ui.accent`, read synchronously at start, exposed as StateFlow to `MainActivity`.
 - `ui/filter/CategoryFilter.kt`: session-wide filter (`AppContainer.categoryFilter`) used
   by list and map; `UNCATEGORIZED` = -1 is the key for spots without category;
   `effective()` drops deleted categories so a filter cannot get stuck hiding everything.
@@ -111,7 +119,8 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.6: 47 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+Last updated in 0.1.7: 59 unit tests (9 `AccentPaletteTest`, 3 `AppSettingsTest`,
+3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 10 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
 3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
@@ -120,6 +129,8 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.7: dark theme with 12 accent colors plus System, settings screen, coral icon, dark
+  map style.
 - 0.1.6: fixes from the overall review (lost navigation events, map re-centering, denied
   permissions, result messages after leaving the list, restore leftovers, README).
 - 0.1.5: own backup (ZIP with photos) and restore with merge.

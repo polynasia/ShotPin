@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 10/11 Auto Backup: database only (see data_extraction_rules.xml). -->
+<!-- Android 10/11 Auto Backup: database and settings (see data_extraction_rules.xml). -->
 <full-backup-content>
     <include domain="database" path="." />
+    <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

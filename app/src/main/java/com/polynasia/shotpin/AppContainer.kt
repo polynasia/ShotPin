@@ -4,6 +4,7 @@ import android.content.Context
 import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.backup.BackupManager
+import com.polynasia.shotpin.data.settings.AppSettings
 import com.polynasia.shotpin.export.DocumentIo
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
@@ -28,6 +29,7 @@ class AppContainer(context: Context) {
     val backgroundResults = Channel<BackgroundResult>(Channel.BUFFERED)
     val locationProvider = LocationProvider(context)
     val categoryFilter = CategoryFilter()
+    val settings = AppSettings(context)
     val documentIo = DocumentIo(context)
 
     /** For writes that must finish even when the screen that started them is gone. */

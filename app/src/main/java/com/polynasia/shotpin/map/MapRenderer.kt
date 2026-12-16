@@ -24,6 +24,8 @@ interface MapRenderer {
         markers: List<MapMarker>,
         camera: MapCamera?,
         showMyLocation: Boolean,
+        /** Dark map style; the provider picks its light style when false. */
+        darkStyle: Boolean,
         onMarkerClick: (Long) -> Unit,
         modifier: Modifier,
     )

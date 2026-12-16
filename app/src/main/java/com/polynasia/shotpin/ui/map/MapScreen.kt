@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -61,6 +63,7 @@ import com.polynasia.shotpin.ui.filter.CategoryFilterRow
 fun MapScreen(
     mapRenderer: MapRenderer,
     onShowList: () -> Unit,
+    onShowSettings: () -> Unit,
     onOpenSpot: (Long) -> Unit,
     viewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
 ) {
@@ -126,6 +129,9 @@ fun MapScreen(
                     IconButton(onClick = onShowList) {
                         Icon(Icons.AutoMirrored.Filled.List, stringResource(R.string.action_show_list))
                     }
+                    IconButton(onClick = onShowSettings) {
+                        Icon(Icons.Filled.Settings, stringResource(R.string.title_settings))
+                    }
                 },
             )
         },
@@ -157,6 +163,7 @@ fun MapScreen(
                 markers = markers,
                 camera = camera,
                 showMyLocation = hasPermission,
+                darkStyle = true,
                 onMarkerClick = onOpenSpot,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -197,7 +204,14 @@ private fun Banner(text: String, action: String? = null, onAction: () -> Unit = 
         Column(Modifier.padding(12.dp)) {
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (action != null) {
-                TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(action) }
+                // Default primary text would fall below 4.5:1 on the tonal fill for red accents.
+                TextButton(
+                    onClick = onAction,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text(action) }
             }
         }
     }
