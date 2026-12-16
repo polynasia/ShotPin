@@ -80,6 +80,7 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   family per row, taken over from ReelSeek; default Tropical teal; unknown keys fall back
   to it. Plus "System (wallpaper)" on Android 12+ (Material You colors, still dark).
   Applies at once; stored as `ui.accent` and included in Auto Backup.
+- [done] Settings show the app version ("Version <name> (<code>)") at the bottom.
 - [done] Launcher icon and splash are Coral; text cursor and selection handles stay
   Tropical teal whatever accent is chosen.
 - [done] Dark map style.

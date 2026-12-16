@@ -141,6 +141,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.10: app version shown in Settings.
 - 0.1.9: list and other screens react to the first tap right after opening.
 - 0.1.8: pick a point by long press, zoom and map type buttons, map starts at last view,
   list tap shows the spot on the map, marker label opens the editor, dictation at cursor.

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.polynasia.shotpin.BuildConfig
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.data.settings.AppSettings
 import com.polynasia.shotpin.ui.theme.AccentChoice
@@ -106,6 +107,12 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                     }
                 }
             }
+            Spacer(Modifier.size(16.dp))
+            Text(
+                stringResource(R.string.label_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
