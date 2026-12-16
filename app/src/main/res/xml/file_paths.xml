@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets the camera app write into the photo store via a content URI. -->
+<paths>
+    <files-path name="photos" path="photos/" />
+</paths>

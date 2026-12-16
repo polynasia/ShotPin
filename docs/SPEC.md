@@ -23,9 +23,10 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   German, on-device if the device supports it; dictated text is appended); category;
   delete with confirmation. Changes save automatically (text after a short typing
   pause, everything else at once; leaving the screen saves pending text).
-- [open] Photos per spot: take with the camera or pick from the gallery. Files are copied
-  to app-specific storage (`files/photos/`); the database stores only file names.
-  Deleting a spot deletes its photo files.
+- [done] Photos per spot: take with the camera or pick several from the gallery (photo
+  picker). Files are copied to app-specific storage (`files/photos/`); the database stores
+  only file names. Thumbnails in the editor, tap for full screen with delete. Deleting a
+  spot deletes its photo files.
 
 ## Categories
 - [done] Default set on first start: Landscape, Macro, Urban, Wildlife, Other.

@@ -74,19 +74,27 @@ Build, lint and unit tests in one run (repo root):
   at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
   screen; a mutex plus reading state under it keeps the newest value and blocks writes
   after delete.
+- `data/PhotoStore.kt`: photo files in `files/photos/` (UUID names), camera targets via
+  `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`), import from
+  picker URIs. `SpotRepository.deleteSpot` lists and deletes in one Room transaction and
+  removes the files afterwards; a photo added for a deleted spot fails the foreign key and
+  its file is removed. Imports, camera results and deletes run in `appScope`.
+- Images are loaded with Coil 3 (`File` model; handles EXIF rotation and downsampling).
 - `voice/SpeechInput.kt`: `SpeechRecognizer`, `de-DE`, `EXTRA_PREFER_OFFLINE`. Needs
   `RECORD_AUDIO` (asked at first use) and the `<queries>` entry for `RecognitionService`
   in the manifest (Android 11+ package visibility).
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.1: 19 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
-4 `ShotPinDatabaseTest`, 3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
+Last updated in 0.1.2: 24 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 3 `DescriptionTextTest`,
+6 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.2: photos per spot (camera, photo picker, thumbnails, viewer, delete).
 - 0.1.1: spot editor (text, dictation, category, delete, share, open in map app); marker
   tap, list tap and "pin here" open it.
 - 0.1.0: project skeleton; map with location and "pin here", markers by category,

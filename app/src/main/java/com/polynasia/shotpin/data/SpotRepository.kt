@@ -1,14 +1,19 @@
 package com.polynasia.shotpin.data
 
+import android.database.sqlite.SQLiteConstraintException
+import android.net.Uri
+import androidx.room.withTransaction
 import com.polynasia.shotpin.data.db.CategoryEntity
+import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.db.SpotEntity
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.flow.Flow
 
-class SpotRepository(database: ShotPinDatabase) {
+class SpotRepository(private val database: ShotPinDatabase, val photoStore: PhotoStore) {
     private val spotDao = database.spotDao()
     private val categoryDao = database.categoryDao()
+    private val photoDao = database.photoDao()
 
     val spots: Flow<List<SpotEntity>> = spotDao.observeAll()
     val categories: Flow<List<CategoryEntity>> = categoryDao.observeAll()
@@ -38,5 +43,45 @@ class SpotRepository(database: ShotPinDatabase) {
         now: Long = System.currentTimeMillis(),
     ) = spotDao.updateDetails(id, description.trim(), categoryId, now)
 
-    suspend fun deleteSpot(id: Long) = spotDao.deleteById(id)
+    /**
+     * Deletes the spot, its photo records (cascade) and then its photo files. List and delete
+     * share one transaction so a photo added concurrently is either listed here or rejected
+     * by the foreign key (and its file removed by [addPhoto]); none is left orphaned.
+     */
+    suspend fun deleteSpot(id: Long) {
+        val photos = database.withTransaction {
+            photoDao.listForSpot(id).also { spotDao.deleteById(id) }
+        }
+        photos.forEach { photoStore.delete(it.fileName) }
+    }
+
+    fun observePhotos(spotId: Long): Flow<List<PhotoEntity>> = photoDao.observeForSpot(spotId)
+
+    /**
+     * Registers a file already in the photo store. If the spot was deleted meanwhile the
+     * file is removed again and false is returned.
+     */
+    suspend fun addPhoto(spotId: Long, fileName: String, now: Long = System.currentTimeMillis()): Boolean =
+        try {
+            photoDao.insert(PhotoEntity(spotId = spotId, fileName = fileName, createdAt = now))
+            true
+        } catch (_: SQLiteConstraintException) {
+            photoStore.delete(fileName)
+            false
+        }
+
+    /** Copies picked images into the store and attaches them; returns how many failed. */
+    suspend fun importPhotos(spotId: Long, sources: List<Uri>): Int {
+        var failed = 0
+        sources.forEach { uri ->
+            val name = photoStore.importFrom(uri)
+            if (name == null || !addPhoto(spotId, name)) failed++
+        }
+        return failed
+    }
+
+    suspend fun deletePhoto(photo: PhotoEntity) {
+        photoDao.deleteById(photo.id)
+        photoStore.delete(photo.fileName)
+    }
 }

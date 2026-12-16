@@ -28,5 +28,13 @@
     <string name="action_delete">Delete</string>
     <string name="action_cancel">Cancel</string>
     <string name="title_delete_spot">Delete spot?</string>
-    <string name="msg_delete_spot">The spot and its description are removed permanently.</string>
+    <string name="msg_delete_spot">The spot, its description and its photos are removed permanently.</string>
+    <string name="label_photos">Photos</string>
+    <string name="label_photo">Photo</string>
+    <string name="action_take_photo">Camera</string>
+    <string name="action_pick_photos">Gallery</string>
+    <string name="action_delete_photo">Delete photo</string>
+    <string name="action_close">Close</string>
+    <string name="msg_no_camera_app">No camera app found</string>
+    <string name="msg_photos_failed">Some photos could not be added</string>
 </resources>

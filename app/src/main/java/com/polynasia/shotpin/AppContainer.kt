@@ -1,6 +1,7 @@
 package com.polynasia.shotpin
 
 import android.content.Context
+import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
@@ -14,7 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(context: Context) {
     private val database = ShotPinDatabase.build(context)
 
-    val spotRepository = SpotRepository(database)
+    val spotRepository = SpotRepository(database, PhotoStore(context))
     val locationProvider = LocationProvider(context)
 
     /** For writes that must finish even when the screen that started them is gone. */

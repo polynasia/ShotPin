@@ -7,7 +7,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -32,10 +42,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,15 +62,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.polynasia.shotpin.R
+import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
 import com.polynasia.shotpin.voice.rememberSpeechInput
@@ -81,6 +100,20 @@ fun SpotEditorScreen(
     val voiceErrorText = stringResource(R.string.msg_voice_error)
     val noMapAppText = stringResource(R.string.msg_no_map_app)
     val chooserTitle = stringResource(R.string.share_chooser_title)
+    val noCameraText = stringResource(R.string.msg_no_camera_app)
+    val photosFailedText = stringResource(R.string.msg_photos_failed)
+    val photos by viewModel.photos.collectAsStateWithLifecycle()
+    var viewedPhoto by remember { mutableStateOf<PhotoEntity?>(null) }
+
+    // Saveable: the camera may run long enough for the system to recreate this screen.
+    var pendingCameraFile by rememberSaveable { mutableStateOf<String?>(null) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        pendingCameraFile?.let { viewModel.onCameraResult(it, success) }
+        pendingCameraFile = null
+    }
+    val pickPhotos = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS),
+    ) { uris -> viewModel.importPhotos(uris) }
 
     val speech = rememberSpeechInput(
         onResult = viewModel::onDictation,
@@ -99,6 +132,7 @@ fun SpotEditorScreen(
         viewModel.eventFlow.collect { event ->
             when (event) {
                 SpotEditorViewModel.Event.Deleted -> onBack()
+                is SpotEditorViewModel.Event.PhotosFailed -> snackbar.showSnackbar(photosFailedText)
             }
         }
     }
@@ -205,7 +239,59 @@ fun SpotEditorScreen(
                     )
                 }
             }
+
+            Text(stringResource(R.string.label_photos), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val (fileName, uri) = viewModel.newCameraTarget()
+                    pendingCameraFile = fileName
+                    try {
+                        takePicture.launch(uri)
+                    } catch (_: ActivityNotFoundException) {
+                        pendingCameraFile = null
+                        viewModel.onCameraResult(fileName, success = false)
+                        scope.launch { snackbar.showSnackbar(noCameraText) }
+                    }
+                }) {
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_take_photo))
+                }
+                OutlinedButton(onClick = {
+                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_pick_photos))
+                }
+            }
+            if (photos.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(photos, key = { it.id }) { photo ->
+                        AsyncImage(
+                            model = viewModel.photoFile(photo),
+                            contentDescription = stringResource(R.string.label_photo),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(96.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { viewedPhoto = photo },
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    viewedPhoto?.let { photo ->
+        PhotoViewer(
+            model = viewModel.photoFile(photo),
+            onDelete = {
+                viewedPhoto = null
+                viewModel.deletePhoto(photo)
+            },
+            onDismiss = { viewedPhoto = null },
+        )
     }
 
     if (confirmDelete) {
@@ -225,6 +311,34 @@ fun SpotEditorScreen(
         )
     }
 }
+
+@Composable
+private fun PhotoViewer(model: Any, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = stringResource(R.string.label_photo),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete_photo), color = Color.White) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close), color = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+private const val MAX_PICKED_PHOTOS = 20
 
 private fun hasMicPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

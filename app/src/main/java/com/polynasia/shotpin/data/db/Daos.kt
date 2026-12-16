@@ -54,6 +54,12 @@ interface PhotoDao {
     @Query("SELECT COUNT(*) FROM photos WHERE spotId = :spotId")
     suspend fun countForSpot(spotId: Long): Int
 
+    @Query("SELECT * FROM photos WHERE spotId = :spotId")
+    suspend fun listForSpot(spotId: Long): List<PhotoEntity>
+
     @Insert
     suspend fun insert(photo: PhotoEntity): Long
+
+    @Query("DELETE FROM photos WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

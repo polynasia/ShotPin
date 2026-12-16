@@ -1,5 +1,6 @@
 package com.polynasia.shotpin.ui.spot
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -10,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.CategoryEntity
+import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 
 data class SpotEditorState(
     val loaded: Boolean = false,
@@ -48,13 +51,19 @@ class SpotEditorViewModel(
     private val saveDelayMillis: Long = 500,
 ) : ViewModel() {
 
-    enum class Event { Deleted }
+    sealed interface Event {
+        data object Deleted : Event
+        data class PhotosFailed(val count: Int) : Event
+    }
 
     private val _state = MutableStateFlow(SpotEditorState())
     val state: StateFlow<SpotEditorState> = _state.asStateFlow()
 
     val categories: StateFlow<List<CategoryEntity>> =
         repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val photos: StateFlow<List<PhotoEntity>> =
+        repository.observePhotos(spotId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val events = Channel<Event>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
@@ -103,10 +112,41 @@ class SpotEditorViewModel(
         if (pendingSave?.isActive == true) saveNow()
     }
 
+    /** A new camera target in the photo store; the screen hands its URI to the camera. */
+    fun newCameraTarget(): Pair<String, Uri> = repository.photoStore.newCameraTarget()
+
+    /** Camera returned; keeps the file if an image was written, else removes it. */
+    fun onCameraResult(fileName: String, success: Boolean) {
+        saveScope.launch {
+            val store = repository.photoStore
+            if (success && !deleted && store.hasContent(fileName)) {
+                if (!repository.addPhoto(spotId, fileName)) events.send(Event.PhotosFailed(1))
+            } else {
+                store.delete(fileName)
+            }
+        }
+    }
+
+    /** Copies picked images; runs in [saveScope] so leaving the screen does not cancel it. */
+    fun importPhotos(sources: List<Uri>) {
+        if (sources.isEmpty() || deleted) return
+        saveScope.launch {
+            val failed = repository.importPhotos(spotId, sources)
+            if (failed > 0) events.send(Event.PhotosFailed(failed))
+        }
+    }
+
+    fun photoFile(photo: PhotoEntity): File = repository.photoStore.file(photo.fileName)
+
+    fun deletePhoto(photo: PhotoEntity) {
+        saveScope.launch { repository.deletePhoto(photo) }
+    }
+
     fun delete() {
         deleted = true
         pendingSave?.cancel()
-        viewModelScope.launch {
+        // saveScope: leaving the screen mid-delete must not cancel the file cleanup.
+        saveScope.launch {
             saveLock.withLock { repository.deleteSpot(spotId) }
             events.send(Event.Deleted)
         }

@@ -2,6 +2,7 @@ package com.polynasia.shotpin.ui.spot
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.db.SpotEntity
@@ -37,7 +38,7 @@ class SpotEditorViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         db = ShotPinDatabase.build(ApplicationProvider.getApplicationContext(), inMemory = true)
-        repository = SpotRepository(db)
+        repository = SpotRepository(db, PhotoStore(ApplicationProvider.getApplicationContext()))
     }
 
     @After

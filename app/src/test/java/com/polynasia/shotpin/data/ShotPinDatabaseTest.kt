@@ -22,7 +22,7 @@ class ShotPinDatabaseTest {
     @Before
     fun setUp() {
         db = ShotPinDatabase.build(ApplicationProvider.getApplicationContext(), inMemory = true)
-        repository = SpotRepository(db)
+        repository = SpotRepository(db, PhotoStore(ApplicationProvider.getApplicationContext()))
     }
 
     @After
