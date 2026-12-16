@@ -1,86 +1,236 @@
 package com.polynasia.shotpin.map.google
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.polynasia.shotpin.R
+import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapType
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
-import com.polynasia.shotpin.map.MapCamera
+import com.polynasia.shotpin.R
+import com.polynasia.shotpin.map.CameraRequest
+import com.polynasia.shotpin.map.CameraView
+import com.polynasia.shotpin.map.LabelRequest
 import com.polynasia.shotpin.map.MapMarker
 import com.polynasia.shotpin.map.MapRenderer
+import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.map.markerHue
+import com.polynasia.shotpin.model.GeoPoint
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 
 object GoogleMapRenderer : MapRenderer {
     @Composable
     override fun Map(
         markers: List<MapMarker>,
-        camera: MapCamera?,
+        camera: CameraRequest?,
+        initialView: CameraView?,
+        viewType: MapViewType,
         showMyLocation: Boolean,
         darkStyle: Boolean,
-        onMarkerClick: (Long) -> Unit,
+        draftPoint: GeoPoint?,
+        draftColorArgb: Int,
+        label: LabelRequest?,
+        onMapLongClick: (GeoPoint) -> Unit,
+        onDraftMoved: (GeoPoint) -> Unit,
+        onMarkerLabelClick: (Long) -> Unit,
+        onCameraIdle: (CameraView) -> Unit,
         modifier: Modifier,
     ) {
         val context = LocalContext.current
         val style = remember(darkStyle) {
             if (darkStyle) MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) else null
         }
-        val cameraState = rememberCameraPositionState()
+        // Saveable: after the first composition the provider keeps its own position.
+        val cameraState = rememberCameraPositionState {
+            initialView?.let { position = CameraPosition.fromLatLngZoom(it.target.toLatLng(), it.zoom) }
+        }
+
         // Saved with the camera position: returning to the map must not replay an old move
         // over where the user had panned to.
         var appliedRequest by rememberSaveable { mutableStateOf<Long?>(null) }
+        // Where a running animation is heading. A new request cancels the running one (and
+        // stops the camera), so zoom steps build on this target, not on the half-way state.
+        val pending = remember { PendingMove() }
         LaunchedEffect(camera) {
             camera ?: return@LaunchedEffect
-            if (camera.requestId == appliedRequest) return@LaunchedEffect
-            appliedRequest = camera.requestId
-            cameraState.animate(
-                CameraUpdateFactory.newLatLngZoom(
-                    LatLng(camera.target.latitude, camera.target.longitude),
-                    camera.zoom,
-                ),
-            )
+            if (camera.id == appliedRequest) return@LaunchedEffect
+            appliedRequest = camera.id
+            val current = cameraState.position
+            val (target, zoom) = when (camera) {
+                is CameraRequest.MoveTo -> camera.target.toLatLng() to camera.zoom
+                is CameraRequest.ZoomBy -> {
+                    val baseZoom = pending.zoom ?: current.zoom
+                    (pending.target ?: current.target) to (baseZoom + camera.delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                }
+            }
+            val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
+            if (camera is CameraRequest.MoveTo && !camera.animate) {
+                cameraState.move(update)
+                return@LaunchedEffect
+            }
+            pending.start(camera.id, target, zoom)
+            try {
+                cameraState.animate(update)
+            } finally {
+                // Also on a gesture interrupting the animation; a newer request re-sets it.
+                pending.finish(camera.id)
+            }
         }
+
+        // Saved like the camera request: a label request must not pop up again each time the
+        // map is shown again (back from another screen, rotation).
+        var appliedLabel by rememberSaveable { mutableStateOf<Long?>(null) }
+
+        val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
+        LaunchedEffect(cameraState) {
+            snapshotFlow { cameraState.isMoving }
+                .distinctUntilChanged()
+                .filter { moving -> !moving }
+                .collect {
+                    val position = cameraState.position
+                    currentOnCameraIdle(CameraView(position.target.toGeoPoint(), position.zoom))
+                }
+        }
+
         GoogleMap(
             modifier = modifier,
             cameraPositionState = cameraState,
             properties = MapProperties(
                 isMyLocationEnabled = showMyLocation,
-                mapStyleOptions = style,
+                mapType = when (viewType) {
+                    MapViewType.ROAD -> MapType.NORMAL
+                    MapViewType.SATELLITE -> MapType.SATELLITE
+                    MapViewType.HYBRID -> MapType.HYBRID
+                },
+                mapStyleOptions = style.takeIf { viewType == MapViewType.ROAD },
             ),
-            // The app has its own "my location" button that also re-centers the camera.
-            uiSettings = MapUiSettings(myLocationButtonEnabled = false, zoomControlsEnabled = false),
+            // The app draws its own "my location" and zoom buttons in its theme.
+            uiSettings = MapUiSettings(
+                myLocationButtonEnabled = false,
+                zoomControlsEnabled = false,
+                mapToolbarEnabled = false,
+            ),
+            onMapLongClick = { onMapLongClick(it.toGeoPoint()) },
         ) {
             markers.forEach { marker ->
                 key(marker.id) {
+                    val state = rememberUpdatedMarkerState(position = marker.position.toLatLng())
                     Marker(
-                        state = rememberUpdatedMarkerState(
-                            position = LatLng(marker.position.latitude, marker.position.longitude),
-                        ),
+                        state = state,
                         title = marker.title,
+                        snippet = marker.snippet,
                         icon = BitmapDescriptorFactory.defaultMarker(markerHue(marker.colorArgb)),
-                        onClick = {
-                            onMarkerClick(marker.id)
-                            // Consumed: the app opens the spot instead of the info window.
-                            true
-                        },
+                        // Default click shows the label (info window); its tap opens the spot.
+                        onInfoWindowClick = { onMarkerLabelClick(marker.id) },
                     )
+                    if (label?.markerId == marker.id) {
+                        LaunchedEffect(label.id) {
+                            if (label.id != appliedLabel) {
+                                appliedLabel = label.id
+                                state.showInfoWindow()
+                            }
+                        }
+                    }
                 }
+            }
+            if (draftPoint != null) {
+                DraftMarker(draftPoint, Color(draftColorArgb), onDraftMoved)
+            }
+        }
+    }
+
+    @Composable
+    private fun DraftMarker(point: GeoPoint, color: Color, onMoved: (GeoPoint) -> Unit) {
+        // Own state, not rememberUpdatedMarkerState: that would reset the position on every
+        // recomposition and make the marker jump back while it is dragged.
+        val state = remember { MarkerState(point.toLatLng()) }
+        LaunchedEffect(point) {
+            if (!state.isDragging) state.position = point.toLatLng()
+        }
+        val currentOnMoved by rememberUpdatedState(onMoved)
+        LaunchedEffect(state) {
+            snapshotFlow { state.isDragging }
+                .distinctUntilChanged()
+                .drop(1)
+                .filter { dragging -> !dragging }
+                .collect { currentOnMoved(state.position.toGeoPoint()) }
+        }
+        MarkerComposable(
+            color,
+            state = state,
+            draggable = true,
+            anchor = Offset(0.5f, 0.5f),
+            zIndex = 10f,
+        ) {
+            // A target ring instead of a pin, so it cannot be mistaken for a saved spot.
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .border(4.dp, color, CircleShape)
+                    .background(color.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(8.dp).background(color, CircleShape))
             }
         }
     }
 }
+
+private const val MIN_ZOOM = 2f
+private const val MAX_ZOOM = 21f
+
+/** Target of the camera animation in flight, owned by the request that started it. */
+private class PendingMove {
+    private var owner: Long? = null
+    var target: LatLng? = null
+        private set
+    var zoom: Float? = null
+        private set
+
+    fun start(id: Long, target: LatLng, zoom: Float) {
+        owner = id
+        this.target = target
+        this.zoom = zoom
+    }
+
+    fun finish(id: Long) {
+        if (owner != id) return
+        owner = null
+        target = null
+        zoom = null
+    }
+}
+
+private fun GeoPoint.toLatLng() = LatLng(latitude, longitude)
+
+private fun LatLng.toGeoPoint() = GeoPoint(latitude, longitude)

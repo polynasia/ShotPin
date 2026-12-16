@@ -119,7 +119,7 @@ class SpotEditorViewModelTest {
         val editor = editorFor(id)
         loaded(editor)
 
-        editor.onDictation("at dusk")
+        editor.onDescriptionCommitted("Bridge at dusk")
         editor.onCategorySelected(category.id)
         runCurrent()
 

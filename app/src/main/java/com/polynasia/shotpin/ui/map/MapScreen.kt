@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
@@ -21,6 +26,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -41,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -51,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.BuildConfig
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.map.MapRenderer
+import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
 import com.polynasia.shotpin.ui.common.isPermanentlyDenied
 import com.polynasia.shotpin.ui.common.openAppSettings
@@ -71,7 +80,15 @@ fun MapScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val camera by viewModel.camera.collectAsStateWithLifecycle()
+    val label by viewModel.label.collectAsStateWithLifecycle()
+    val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val noDescription = stringResource(R.string.label_no_description)
+    val editHint = stringResource(R.string.hint_tap_to_edit)
+    val labeledMarkers = remember(markers, noDescription, editHint) {
+        markers.map { it.copy(title = it.title.ifBlank { noDescription }, snippet = editHint) }
+    }
     val snackbar = remember { SnackbarHostState() }
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
@@ -86,7 +103,7 @@ fun MapScreen(
     ) { result ->
         hasPermission = result.values.any { it }
         if (hasPermission) {
-            viewModel.centerOnMyLocation()
+            viewModel.onLocationGranted()
         } else if (isPermanentlyDenied(activity, LOCATION_PERMISSIONS)) {
             // Android no longer shows the dialog; without this the buttons would do nothing.
             scope.launch {
@@ -137,15 +154,39 @@ fun MapScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallFloatingActionButton(onClick = viewModel::cycleViewType) {
+                    Icon(Icons.Filled.Layers, stringResource(viewTypeAction(viewType.next())))
+                }
+                SmallFloatingActionButton(onClick = viewModel::zoomIn) {
+                    Icon(Icons.Filled.Add, stringResource(R.string.action_zoom_in))
+                }
+                SmallFloatingActionButton(onClick = viewModel::zoomOut) {
+                    Icon(Icons.Filled.Remove, stringResource(R.string.action_zoom_out))
+                }
                 SmallFloatingActionButton(
                     onClick = { if (hasPermission) viewModel.centerOnMyLocation() else requestPermission() },
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                 ) {
                     Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
                 }
+                if (draft != null) {
+                    InputChip(
+                        selected = true,
+                        onClick = viewModel::clearDraft,
+                        label = { Text(stringResource(R.string.label_selected_point)) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Filled.Close,
+                                stringResource(R.string.action_clear_point),
+                                Modifier.size(InputChipDefaults.IconSize),
+                            )
+                        },
+                    )
+                }
                 ExtendedFloatingActionButton(
-                    onClick = { if (hasPermission) viewModel.pinHere() else requestPermission() },
+                    // A picked point needs no location permission; the current position does.
+                    onClick = { if (draft != null || hasPermission) viewModel.pin() else requestPermission() },
                     icon = {
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -153,18 +194,28 @@ fun MapScreen(
                             Icon(Icons.Filled.AddLocationAlt, contentDescription = null)
                         }
                     },
-                    text = { Text(stringResource(R.string.action_pin_here)) },
+                    text = {
+                        Text(stringResource(if (draft != null) R.string.action_pin_point else R.string.action_pin_here))
+                    },
                 )
             }
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             mapRenderer.Map(
-                markers = markers,
+                markers = labeledMarkers,
                 camera = camera,
+                initialView = viewModel.initialView,
+                viewType = viewType,
                 showMyLocation = hasPermission,
                 darkStyle = true,
-                onMarkerClick = onOpenSpot,
+                draftPoint = draft,
+                draftColorArgb = MaterialTheme.colorScheme.primary.toArgb(),
+                label = label,
+                onMapLongClick = viewModel::onMapLongClick,
+                onDraftMoved = viewModel::onDraftMoved,
+                onMarkerLabelClick = onOpenSpot,
+                onCameraIdle = viewModel::onCameraIdle,
                 modifier = Modifier.fillMaxSize(),
             )
             Column(Modifier.fillMaxWidth()) {
@@ -189,6 +240,13 @@ fun MapScreen(
             }
         }
     }
+}
+
+/** Describes what the layer button switches to. */
+private fun viewTypeAction(next: MapViewType): Int = when (next) {
+    MapViewType.ROAD -> R.string.action_show_road_map
+    MapViewType.SATELLITE -> R.string.action_show_satellite
+    MapViewType.HYBRID -> R.string.action_show_hybrid
 }
 
 private val LOCATION_PERMISSIONS =

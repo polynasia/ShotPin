@@ -60,9 +60,19 @@ Build, lint and unit tests in one run (repo root):
   line `SHA1`); details in `README.md`.
 
 ## Code map
-- `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `MapCamera`);
-  `map/google/GoogleMapRenderer.kt` is the only Google Maps code. Provider choice:
-  `AppContainer.mapRenderer`.
+- `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `CameraRequest` move/zoom,
+  `CameraView`, `MapViewType`, `LabelRequest`, draft point, long press, label click,
+  camera idle); `map/google/GoogleMapRenderer.kt` is the only Google Maps code. Provider
+  choice: `AppContainer.mapRenderer`. The draft marker keeps its own `MarkerState` (an
+  updated state would reset it while dragging).
+- `ui/map/MapViewModel.kt`: draft point, pin, start centering (once; cancelled by a list
+  focus; "no saved view" decided at creation because the map saves its first idle view at
+  once), list focus via `ui/map/MapFocus` (app-wide conflated channel), zoom, map type.
+  `GoogleMapRenderer` keeps the target of a running animation so quick zoom taps add up
+  and do not stop a move half-way; applied camera and label request ids are saved so they
+  are not replayed when the map is shown again.
+  `location/LocationSource` is the interface the ViewModel uses (faked in tests).
+  `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
   database with default-category seeding. `data/SpotRepository.kt` on top.
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
@@ -119,16 +129,18 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.7: 59 unit tests (9 `AccentPaletteTest`, 3 `AppSettingsTest`,
+Last updated in 0.1.8: 76 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 11 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 10 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
-3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
+7 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.8: pick a point by long press, zoom and map type buttons, map starts at last view,
+  list tap shows the spot on the map, marker label opens the editor, dictation at cursor.
 - 0.1.7: dark theme with 12 accent colors plus System, settings screen, coral icon, dark
   map style.
 - 0.1.6: fixes from the overall review (lost navigation events, map re-centering, denied

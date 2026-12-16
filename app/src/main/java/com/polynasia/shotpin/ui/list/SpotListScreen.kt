@@ -7,7 +7,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +64,7 @@ import com.polynasia.shotpin.ui.spot.shareSpot
 fun SpotListScreen(
     onBack: () -> Unit,
     onOpenSpot: (Long) -> Unit,
+    onShowOnMap: (Long) -> Unit,
     onManageCategories: () -> Unit,
     viewModel: SpotListViewModel = viewModel(factory = SpotListViewModel.Factory),
 ) {
@@ -168,7 +170,7 @@ fun SpotListScreen(
                     )
                 }
             } else {
-                SpotList(items, onOpenSpot)
+                SpotList(items, onShowOnMap, onOpenSpot)
             }
         }
     }
@@ -182,13 +184,19 @@ private fun datedFileName(prefix: String, extension: String): String =
     prefix + "-" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + "." + extension
 
 @Composable
-private fun SpotList(items: List<SpotListItem>, onOpenSpot: (Long) -> Unit) {
+private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onOpenSpot: (Long) -> Unit) {
+    val editLabel = stringResource(R.string.action_edit)
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.share_chooser_title)
     LazyColumn(Modifier.fillMaxSize()) {
         items(items, key = { it.id }) { item ->
             ListItem(
-                modifier = Modifier.clickable { onOpenSpot(item.id) },
+                // Tap shows the spot on the map; editing is the pencil (or a long press).
+                modifier = Modifier.combinedClickable(
+                    onClick = { onShowOnMap(item.id) },
+                    onLongClick = { onOpenSpot(item.id) },
+                    onLongClickLabel = editLabel,
+                ),
                 supportingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ColorDot(item.categoryColorArgb)
@@ -201,8 +209,13 @@ private fun SpotList(items: List<SpotListItem>, onOpenSpot: (Long) -> Unit) {
                     }
                 },
                 trailingContent = {
-                    IconButton(onClick = { shareSpot(context, item.position, item.description, chooserTitle) }) {
-                        Icon(Icons.Filled.Share, stringResource(R.string.action_share))
+                    Row {
+                        IconButton(onClick = { onOpenSpot(item.id) }) {
+                            Icon(Icons.Filled.Edit, editLabel)
+                        }
+                        IconButton(onClick = { shareSpot(context, item.position, item.description, chooserTitle) }) {
+                            Icon(Icons.Filled.Share, stringResource(R.string.action_share))
+                        }
                     }
                 },
             ) {

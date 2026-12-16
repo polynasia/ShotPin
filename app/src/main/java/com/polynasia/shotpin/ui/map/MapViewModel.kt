@@ -7,18 +7,24 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
-import com.polynasia.shotpin.location.LocationProvider
-import com.polynasia.shotpin.map.MapCamera
-import com.polynasia.shotpin.map.MapMarker
 import com.polynasia.shotpin.data.db.CategoryEntity
+import com.polynasia.shotpin.data.settings.AppSettings
+import com.polynasia.shotpin.location.LocationSource
+import com.polynasia.shotpin.map.CameraRequest
+import com.polynasia.shotpin.map.CameraView
+import com.polynasia.shotpin.map.LabelRequest
+import com.polynasia.shotpin.map.MapMarker
+import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.filter.CategoryFilter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,14 +32,21 @@ import kotlin.random.Random
 
 class MapViewModel(
     private val repository: SpotRepository,
-    private val locationProvider: LocationProvider,
+    private val location: LocationSource,
     private val filter: CategoryFilter,
+    private val settings: AppSettings,
+    focus: MapFocus,
 ) : ViewModel() {
 
     sealed interface Event {
         data class PinSaved(val spotId: Long) : Event
         data object NoLocation : Event
     }
+
+    /** Where the map starts: the last view, or an overview before the map was ever used. */
+    val initialView: CameraView = settings.lastCameraView() ?: OVERVIEW
+
+    val viewType: StateFlow<MapViewType> = settings.mapViewType
 
     val categories: StateFlow<List<CategoryEntity>> =
         repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -42,6 +55,8 @@ class MapViewModel(
         combine(filter.selected, repository.categories, CategoryFilter::effective)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    // No exception for spots shown from the list: the list applies the same filter, so a
+    // spot tapped there is always on the map.
     val markers: StateFlow<List<MapMarker>> =
         combine(repository.spots, repository.categories, filter.selected) { spots, categories, selected ->
             val colors = categories.associate { it.id to it.colorArgb }
@@ -50,14 +65,22 @@ class MapViewModel(
                 MapMarker(
                     id = spot.id,
                     position = GeoPoint(spot.latitude, spot.longitude),
-                    title = spot.description,
+                    title = spot.description.trim().lineSequence().firstOrNull().orEmpty(),
+                    snippet = "",
                     colorArgb = colors[spot.categoryId] ?: CategoryFilter.UNCATEGORIZED_COLOR,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _camera = MutableStateFlow<MapCamera?>(null)
-    val camera: StateFlow<MapCamera?> = _camera.asStateFlow()
+    private val _camera = MutableStateFlow<CameraRequest?>(null)
+    val camera: StateFlow<CameraRequest?> = _camera.asStateFlow()
+
+    private val _label = MutableStateFlow<LabelRequest?>(null)
+    val label: StateFlow<LabelRequest?> = _label.asStateFlow()
+
+    /** Point picked by long press; "pin" saves it instead of the current location. */
+    private val _draft = MutableStateFlow<GeoPoint?>(null)
+    val draft: StateFlow<GeoPoint?> = _draft.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -68,46 +91,106 @@ class MapViewModel(
     private var lastLocation: GeoPoint? = null
     // Random start: the renderer keeps the last applied id across process death, and a
     // fresh ViewModel counting from 0 could otherwise repeat it and be ignored.
-    private var cameraRequests = Random.nextLong(Long.MAX_VALUE / 2)
+    private var requestIds = Random.nextLong(Long.MAX_VALUE / 2)
     private var centeredOnStart = false
+    private var startJob: Job? = null
+
+    /** Decided once: the camera-idle callback saves a view as soon as the map is shown. */
+    private val hadSavedView = settings.lastCameraView() != null
+
+    init {
+        viewModelScope.launch {
+            focus.spotIds.collect { spotId ->
+                // Before any suspension: a slow start fix must not pull the camera away again.
+                centeredOnStart = true
+                startJob?.cancel()
+                showSpot(spotId)
+            }
+        }
+    }
 
     fun toggleFilter(key: Long) = filter.toggle(key)
 
     fun clearFilter() = filter.clear()
 
-    fun hasLocationPermission(): Boolean = locationProvider.hasPermission()
+    /** Permission just granted: the start centering if it has not run yet, else "my location". */
+    fun onLocationGranted() {
+        if (centeredOnStart) centerOnMyLocation() else centerOnStart()
+    }
 
-    /** Centers once per ViewModel, not each time the map is shown again (back, rotation). */
+    fun hasLocationPermission(): Boolean = location.hasPermission()
+
+    /**
+     * Centers on the user once per ViewModel, not each time the map is shown again. Without a
+     * saved view (first start) it jumps to the last known position first, so the map does not
+     * fly in from far away while waiting for a fresh fix.
+     */
     fun centerOnStart() {
         if (centeredOnStart) return
         centeredOnStart = true
-        centerOnMyLocation()
-    }
-
-    fun centerOnMyLocation() {
-        centeredOnStart = true // any centering counts, e.g. right after a permission grant
-        viewModelScope.launch {
-            val location = locationProvider.currentLocation() ?: run {
-                events.send(Event.NoLocation)
-                return@launch
+        startJob = viewModelScope.launch {
+            if (!hadSavedView) {
+                location.lastKnownLocation()?.let { moveTo(it, DEFAULT_ZOOM, animate = false) }
             }
-            lastLocation = location
-            _camera.value = MapCamera(location, DEFAULT_ZOOM, ++cameraRequests)
+            val fresh = location.currentLocation() ?: return@launch
+            lastLocation = fresh
+            moveTo(fresh, DEFAULT_ZOOM, animate = true)
         }
     }
 
-    /** Saves a spot at the current position right away; the editor then opens for details. */
-    fun pinHere() {
+    /** "My location": back to the user's position; also drops a picked point. */
+    fun centerOnMyLocation() {
+        centeredOnStart = true // any centering counts, e.g. right after a permission grant
+        _draft.value = null
+        viewModelScope.launch {
+            val current = location.currentLocation() ?: run {
+                events.send(Event.NoLocation)
+                return@launch
+            }
+            lastLocation = current
+            moveTo(current, DEFAULT_ZOOM, animate = true)
+        }
+    }
+
+    fun onMapLongClick(point: GeoPoint) {
+        _draft.value = point
+    }
+
+    fun onDraftMoved(point: GeoPoint) {
+        if (_draft.value != null) _draft.value = point
+    }
+
+    fun clearDraft() {
+        _draft.value = null
+    }
+
+    fun zoomIn() = zoomBy(1f)
+
+    fun zoomOut() = zoomBy(-1f)
+
+    fun cycleViewType() = settings.setMapViewType(viewType.value.next())
+
+    fun onCameraIdle(view: CameraView) = settings.saveCameraView(view)
+
+    /**
+     * Saves a spot right away: at the picked point if there is one, else at the current
+     * location. The editor then opens for details.
+     */
+    fun pin() {
         if (_busy.value) return
+        val picked = _draft.value
         viewModelScope.launch {
             _busy.value = true
             try {
-                val location = locationProvider.currentLocation() ?: lastLocation
-                if (location == null) {
+                val point = picked ?: location.currentLocation() ?: lastLocation
+                if (point == null) {
                     events.send(Event.NoLocation)
                 } else {
-                    lastLocation = location
-                    events.send(Event.PinSaved(repository.createSpot(location)))
+                    if (picked == null) lastLocation = point
+                    val id = repository.createSpot(point)
+                    // Only drop the draft if it was the one saved (not moved meanwhile).
+                    if (picked != null && _draft.value == picked) _draft.value = null
+                    events.send(Event.PinSaved(id))
                 }
             } finally {
                 _busy.value = false
@@ -115,13 +198,37 @@ class MapViewModel(
         }
     }
 
+    private suspend fun showSpot(spotId: Long) {
+        val spot = repository.observeSpot(spotId).first() ?: return
+        moveTo(GeoPoint(spot.latitude, spot.longitude), FOCUS_ZOOM, animate = true)
+        _label.value = LabelRequest(spotId, ++requestIds)
+    }
+
+    private fun moveTo(target: GeoPoint, zoom: Float, animate: Boolean) {
+        _camera.value = CameraRequest.MoveTo(target, zoom, animate, ++requestIds)
+    }
+
+    private fun zoomBy(delta: Float) {
+        _camera.value = CameraRequest.ZoomBy(delta, ++requestIds)
+    }
+
     companion object {
         const val DEFAULT_ZOOM = 16f
+        const val FOCUS_ZOOM = 17f
+
+        /** Germany as a whole, for the very first start without a known position. */
+        val OVERVIEW = CameraView(GeoPoint(51.16, 10.45), 5.5f)
 
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as ShotPinApp).container
-                MapViewModel(container.spotRepository, container.locationProvider, container.categoryFilter)
+                MapViewModel(
+                    container.spotRepository,
+                    container.locationProvider,
+                    container.categoryFilter,
+                    container.settings,
+                    container.mapFocus,
+                )
             }
         }
     }

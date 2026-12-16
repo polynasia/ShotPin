@@ -3,6 +3,9 @@ package com.polynasia.shotpin.data.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.polynasia.shotpin.map.CameraView
+import com.polynasia.shotpin.map.MapViewType
+import com.polynasia.shotpin.model.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -36,5 +39,20 @@ class AppSettingsTest {
         val stored = context.getSharedPreferences(AppSettings.FILE_NAME, Context.MODE_PRIVATE)
             .getString(AppSettings.KEY_ACCENT, null)
         assertEquals("petrol", stored)
+    }
+
+    @Test
+    fun cameraViewKeepsFullPrecision() {
+        assertEquals(null, AppSettings(context).lastCameraView())
+        val view = CameraView(GeoPoint(47.123456789012, -122.987654321098), 15.25f)
+        AppSettings(context).saveCameraView(view)
+        assertEquals(view, AppSettings(context).lastCameraView())
+    }
+
+    @Test
+    fun unknownMapTypeFallsBackToRoad() {
+        context.getSharedPreferences(AppSettings.FILE_NAME, Context.MODE_PRIVATE).edit()
+            .putString(AppSettings.KEY_MAP_TYPE, "terrain").commit()
+        assertEquals(MapViewType.ROAD, AppSettings(context).mapViewType.value)
     }
 }

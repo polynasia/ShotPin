@@ -95,9 +95,10 @@ class SpotEditorViewModel(
         scheduleSave()
     }
 
-    fun onDictation(text: String) {
+    /** A whole new description at once (e.g. after dictation); saved immediately. */
+    fun onDescriptionCommitted(text: String) {
         if (!_state.value.loaded) return
-        _state.update { it.copy(description = DescriptionText.append(it.description, text)) }
+        _state.update { it.copy(description = text) }
         saveNow()
     }
 

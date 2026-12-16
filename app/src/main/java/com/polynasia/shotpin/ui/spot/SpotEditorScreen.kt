@@ -65,6 +65,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -125,8 +128,28 @@ fun SpotEditorScreen(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS),
     ) { uris -> viewModel.importPhotos(uris) }
 
+    // The field owns text and cursor; the ViewModel gets every text change for saving.
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var fieldInitialized by rememberSaveable { mutableStateOf(false) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loaded) {
+        if (state.loaded && !fieldInitialized) {
+            field = TextFieldValue(state.description, TextRange(state.description.length))
+            fieldInitialized = true
+        }
+    }
     val speech = rememberSpeechInput(
-        onResult = viewModel::onDictation,
+        onResult = { dictated ->
+            val insertion = DescriptionText.insert(
+                current = field.text,
+                selectionStart = field.selection.start,
+                selectionEnd = field.selection.end,
+                dictated = dictated,
+                atCursor = fieldFocused,
+            )
+            field = TextFieldValue(insertion.text, TextRange(insertion.cursor))
+            viewModel.onDescriptionCommitted(insertion.text)
+        },
         onError = { noMatch -> scope.launch { snackbar.showSnackbar(if (noMatch) noSpeechText else voiceErrorText) } },
     )
     val activity = LocalActivity.current
@@ -216,12 +239,16 @@ fun SpotEditorScreen(
             }
 
             OutlinedTextField(
-                value = state.description,
-                onValueChange = viewModel::onDescriptionChange,
+                value = field,
+                onValueChange = { value ->
+                    val textChanged = value.text != field.text
+                    field = value
+                    if (textChanged) viewModel.onDescriptionChange(value.text)
+                },
                 label = { Text(stringResource(R.string.label_description)) },
                 colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
                 minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused },
                 trailingIcon = {
                     if (speech.available) {
                         IconButton(onClick = {

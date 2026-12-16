@@ -84,6 +84,13 @@ class MainActivity : ComponentActivity() {
                             SpotListScreen(
                                 onBack = { entry.back() },
                                 onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
+                                onShowOnMap = { id ->
+                                    // The map is below the list; it picks the request up on return.
+                                    if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                        container.mapFocus.show(id)
+                                        entry.back()
+                                    }
+                                },
                                 onManageCategories = { entry.navigate(ROUTE_CATEGORIES) },
                             )
                         }

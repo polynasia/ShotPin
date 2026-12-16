@@ -12,6 +12,7 @@ import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.google.GoogleMapRenderer
 import com.polynasia.shotpin.ui.BackgroundResult
 import com.polynasia.shotpin.ui.filter.CategoryFilter
+import com.polynasia.shotpin.ui.map.MapFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,7 @@ class AppContainer(context: Context) {
     val locationProvider = LocationProvider(context)
     val categoryFilter = CategoryFilter()
     val settings = AppSettings(context)
+    val mapFocus = MapFocus()
     val documentIo = DocumentIo(context)
 
     /** For writes that must finish even when the screen that started them is gone. */

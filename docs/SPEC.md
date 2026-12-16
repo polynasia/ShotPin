@@ -7,12 +7,18 @@ or later.
 Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## Map
-- [done] Opens on the current location (location permission requested on first start).
+- [done] Starts at the last viewed area and then glides to the current location (once per
+  app start). First start: last known device position, else an overview of Germany.
+  Location permission is requested on first start.
 - [done] "Pin here" saves a spot at the current position immediately, then opens it for
   details; going back right away keeps it as it is.
-- [done] "My location" re-centers the map.
-- [done] Markers for all spots, colored by category (uncategorized: red).
-- [done] Tapping a marker opens the spot.
+- [done] Long press picks a point (draggable ring in the accent color); the button then
+  reads "Pin point" and saves that point (works without location permission). The chip
+  "Selected point ✕", "My location" and saving drop the picked point.
+- [done] "My location" re-centers the map; zoom +/- buttons; layer button cycles road map
+  (dark style), satellite, satellite with labels (remembered).
+- [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
+  label (first line of the description); tapping the label opens the spot.
 - [done] Without a Maps API key the app still runs; the map stays empty and a hint is shown.
 - The map is used only through `MapRenderer`; Google Maps is the first implementation,
   further providers can be added without touching screens or data.
@@ -20,7 +26,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 ## Spot
 - [done] Fields: position, description, category (optional), created/updated time.
 - [done] Edit screen: description by text or by voice (Android `SpeechRecognizer`,
-  German, on-device if the device supports it; dictated text is appended); category;
+  German, on-device if the device supports it; dictated text goes in at the cursor, or at
+  the end when the field is not focused; the cursor ends after it); category;
   delete with confirmation. Changes save automatically (text after a short typing
   pause, everything else at once; leaving the screen saves pending text).
 - [done] Photos per spot: take with the camera or pick several from the gallery (photo
@@ -36,7 +43,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## List
 - [done] All spots, newest first, with description, category and age.
-- [done] Tap opens the spot.
+- [done] Tap shows the spot on the map (zoomed in, label open). Pencil icon or long press
+  opens the spot.
 - [done] Filter by category: chips for each category plus "Uncategorized", several at
   once; no selection shows all. The same filter applies to the map and stays for the
   app session.
