@@ -1,0 +1,86 @@
+package com.polynasia.shotpin.export
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.w3c.dom.Element
+import java.util.Locale
+import java.util.TimeZone
+import javax.xml.parsers.DocumentBuilderFactory
+
+class SpotExporterTest {
+    private lateinit var savedLocale: Locale
+    private val exporter = SpotExporter("Uncategorized", TimeZone.getTimeZone("Europe/Berlin"))
+
+    // 2026-12-16 13:30:00 UTC
+    private val created = 1_797_427_800_000L
+
+    private val bridge = ExportSpot("Old bridge & river <dusk>\nbest in winter", "Landscape", 0xFF2E7D32.toInt(), 48.137154, 11.576124, created)
+    private val bug = ExportSpot("Beetle, \"green\"", "Macro", 0xFFF9A825.toInt(), 47.5, 11.1, created)
+    private val unnamed = ExportSpot("  ", null, 0xFFD32F2F.toInt(), -33.8568, 151.2153, created)
+
+    @Before
+    fun setUp() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY) // decimal comma would break coordinates
+    }
+
+    @After
+    fun tearDown() = Locale.setDefault(savedLocale)
+
+    @Test
+    fun kmlIsWellFormedWithFolderPerCategory() {
+        val kml = exporter.toKml(listOf(bridge, bug, unnamed), "ShotPin")
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder().parse(kml.byteInputStream())
+
+        val folders = doc.getElementsByTagName("Folder")
+        val folderNames = (0 until folders.length).map {
+            ((folders.item(it) as Element).getElementsByTagName("name").item(0)).textContent
+        }
+        assertEquals(listOf("Landscape", "Macro", "Uncategorized"), folderNames)
+
+        val placemark = doc.getElementsByTagName("Placemark").item(0) as Element
+        assertEquals("Old bridge & river <dusk>", placemark.getElementsByTagName("name").item(0).textContent)
+        assertEquals(
+            "Old bridge & river <dusk>\nbest in winter",
+            placemark.getElementsByTagName("description").item(0).textContent,
+        )
+        // KML order is longitude,latitude.
+        assertEquals("11.576124,48.137154", placemark.getElementsByTagName("coordinates").item(0).textContent)
+        assertEquals("2026-12-16T13:30:00Z", placemark.getElementsByTagName("when").item(0).textContent)
+    }
+
+    @Test
+    fun kmlStylesUseCategoryColorsInAabbggrr() {
+        val kml = exporter.toKml(listOf(bridge), "ShotPin")
+        assertTrue(kml.contains("<color>ff327d2e</color>"))
+        assertEquals("ff0000ff", SpotExporter.kmlColor(0xFFFF0000.toInt()))
+    }
+
+    @Test
+    fun csvQuotesFieldsAndUsesDotDecimals() {
+        val lines = exporter.toCsv(listOf(bug, unnamed)).split("\r\n")
+        assertEquals("Name,Description,Category,Latitude,Longitude,Created", lines[0])
+        assertEquals(
+            "\"Beetle, \"\"green\"\"\",\"Beetle, \"\"green\"\"\",Macro,47.500000,11.100000,2026-12-16T13:30:00Z",
+            lines[1],
+        )
+        assertEquals("Spot 2026-12-16 14:30,,Uncategorized,-33.856800,151.215300,2026-12-16T13:30:00Z", lines[2])
+    }
+
+    @Test
+    fun longFirstLineIsShortenedForTheName() {
+        val long = bridge.copy(description = "x".repeat(100))
+        val name = exporter.name(long)
+        assertEquals(60, name.length)
+        assertTrue(name.endsWith("…"))
+    }
+
+    @Test
+    fun xmlDropsControlCharacters() {
+        assertEquals("ab\nc", SpotExporter.xml("a\u0001b\nc"))
+    }
+}

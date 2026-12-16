@@ -3,6 +3,7 @@ package com.polynasia.shotpin
 import android.content.Context
 import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
+import com.polynasia.shotpin.export.ExportWriter
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapRenderer
@@ -19,6 +20,7 @@ class AppContainer(context: Context) {
     val spotRepository = SpotRepository(database, PhotoStore(context))
     val locationProvider = LocationProvider(context)
     val categoryFilter = CategoryFilter()
+    val exportWriter = ExportWriter(context)
 
     /** For writes that must finish even when the screen that started them is gone. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

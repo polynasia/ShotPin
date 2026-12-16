@@ -44,8 +44,15 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 ## Sharing and export
 - [done] Share a single spot as description plus Google Maps link (list row, editor).
 - [done] Open a single spot via `geo:` intent in a map app (editor).
-- [open] Export all (or filtered) spots as KML with one folder per category, for import
-  into Google My Maps (layers = categories). CSV as a simpler alternative.
+- [done] Export the spots the current filter shows (list menu), saved through the system
+  file dialog (e.g. to Google Drive):
+  - KML: one folder and one icon color per category, name = first line of the description
+    (or creation time), description, time stamp. For Google My Maps (Import into a layer)
+    and Google Earth.
+  - CSV (UTF-8, comma): Name, Description, Category, Latitude, Longitude, Created. In
+    My Maps, import into a layer and use "Style by: Category" for category colors; also
+    for Google Sheets. German Excel needs Data > From Text/CSV (it expects semicolons).
+  - My Maps imports at most 2,000 rows per file.
 
 ## Data safety
 - [done] Android Auto Backup covers the database only (photos would exceed the 25 MB
