@@ -30,6 +30,10 @@ Build, lint and unit tests in one run (repo root):
 - APK: `app/build/outputs/apk/debug/app-debug.apk`.
 - `ksp.incremental=false` (gradle.properties): KSP's incremental cache failed with
   "Number of loaded files in snapshots differs" after source changes.
+- Build cache and configuration cache are on (gradle.properties). Gradle tracks
+  `local.properties` as a configuration input: changing the Maps key recalculates the
+  configuration (checked in 0.1.12). The configuration cache speeds up builds and runs,
+  not the Android Studio Gradle sync.
 
 ## Not runnable in the sandbox
 - Instrumented tests (`androidTest`) and anything on a real device or emulator: map
@@ -145,6 +149,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.12: Gradle configuration cache enabled.
 - 0.1.11: back switches screens instantly, forward fades in 150 ms; buttons work at
   once after going back.
 - 0.1.10: app version shown in Settings.
