@@ -15,6 +15,13 @@ interface SpotDao {
     @Query("SELECT * FROM spots WHERE id = :id")
     suspend fun getById(id: Long): SpotEntity?
 
+    @Query("SELECT * FROM spots ORDER BY id")
+    suspend fun getAll(): List<SpotEntity>
+
+    /** Backup restore treats a spot with the same creation time and position as identical. */
+    @Query("SELECT * FROM spots WHERE createdAt = :createdAt AND latitude = :latitude AND longitude = :longitude LIMIT 1")
+    suspend fun findIdentical(createdAt: Long, latitude: Double, longitude: Double): SpotEntity?
+
     @Query("SELECT * FROM spots WHERE id = :id")
     fun observeById(id: Long): Flow<SpotEntity?>
 
@@ -65,6 +72,12 @@ interface PhotoDao {
 
     @Query("SELECT * FROM photos WHERE spotId = :spotId")
     suspend fun listForSpot(spotId: Long): List<PhotoEntity>
+
+    @Query("SELECT * FROM photos ORDER BY id")
+    suspend fun getAll(): List<PhotoEntity>
+
+    @Query("SELECT COUNT(*) FROM photos WHERE fileName = :fileName")
+    suspend fun countByFileName(fileName: String): Int
 
     @Insert
     suspend fun insert(photo: PhotoEntity): Long

@@ -6,17 +6,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
-/** Writes into a document the user picked (system "create document" dialog). */
-class ExportWriter(private val context: Context) {
+/** Reads and writes documents the user picked in the system file dialogs. */
+class DocumentIo(private val context: Context) {
     suspend fun write(target: Uri, content: String): Boolean =
         write(target) { it.write(content.toByteArray(Charsets.UTF_8)) }
 
-    suspend fun write(target: Uri, block: (OutputStream) -> Unit): Boolean = withContext(Dispatchers.IO) {
+    suspend fun write(target: Uri, block: suspend (OutputStream) -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
             val stream = openTruncating(target) ?: return@withContext false
-            stream.use(block)
+            stream.use { block(it) }
             true
         } catch (_: IOException) {
             false
@@ -27,6 +28,22 @@ class ExportWriter(private val context: Context) {
             false
         } catch (_: UnsupportedOperationException) {
             false
+        }
+    }
+
+    /**
+     * Returns null when the document cannot be opened; errors thrown by [block] while
+     * reading are passed on to the caller.
+     */
+    suspend fun <T> read(source: Uri, block: suspend (InputStream) -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openInputStream(source)?.use { block(it) }
+        } catch (_: FileNotFoundException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
 

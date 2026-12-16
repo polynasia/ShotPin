@@ -83,8 +83,15 @@ Build, lint and unit tests in one run (repo root):
   sort orders in one transaction. The screen's category list is null until loaded so a
   dialog restored after process death is not closed as "deleted".
 - `export/`: `SpotExporter` (KML/CSV text, locale-independent numbers, XML escaping),
-  `ExportWriter` (writes to a `CreateDocument` URI, "wt" with "w" fallback; returns false
-  instead of throwing). Export runs in `appScope` from `SpotListViewModel.export`.
+  `DocumentIo` (reads/writes SAF URIs; "wt" with "w" fallback; returns false/null instead
+  of throwing provider errors). Export, backup and restore run in `appScope` from
+  `SpotListViewModel`; `AppContainer.backupRunning` blocks parallel backup/restore.
+- `data/backup/BackupManager.kt`: backup format v1 (`backup.json` must be the first ZIP
+  entry, then `photos/<name>`; photos stored uncompressed). Restore streams the ZIP:
+  merges records in one transaction, then writes photos via `.part` + rename. Photo
+  names from the ZIP must match `SAFE_NAME` (no paths). A `ZipException` after the
+  manifest becomes an `IOException` ("Restore failed", records already merged), before
+  it means "not a backup".
 - `data/PhotoStore.kt`: photo files in `files/photos/` (UUID names), camera targets via
   `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`), import from
   picker URIs. `SpotRepository.deleteSpot` lists and deletes in one Room transaction and
@@ -97,15 +104,16 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.4: 37 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+Last updated in 0.1.5: 46 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-4 `CategoryFilterTest`, 5 `SpotExporterTest`, 3 `DescriptionTextTest`,
-6 `SpotEditorViewModelTest`), all green.
+9 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
+3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.5: own backup (ZIP with photos) and restore with merge.
 - 0.1.4: export of filtered spots as KML or CSV.
 - 0.1.3: category management; category filter for list and map.
 - 0.1.2: photos per spot (camera, photo picker, thumbnails, viewer, delete).

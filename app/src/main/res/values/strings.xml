@@ -52,7 +52,14 @@
     <string name="title_delete_category">Delete category?</string>
     <string name="msg_delete_category">Spots in \"%1$s\" are kept and become uncategorized.</string>
     <string name="msg_name_taken">A category with this name exists</string>
-    <string name="action_export">Export</string>
+    <string name="action_more">More options</string>
+    <string name="action_backup">Create backup (ZIP with photos)</string>
+    <string name="action_restore">Restore backup</string>
+    <string name="msg_backup_written">Backup saved</string>
+    <string name="msg_backup_failed">Backup failed</string>
+    <string name="msg_restored">Restored. New spots: %1$d, new photos: %2$d, already present: %3$d</string>
+    <string name="msg_not_a_backup">This file is not a ShotPin backup</string>
+    <string name="msg_restore_failed">Restore failed</string>
     <string name="action_export_kml">Export KML (Google My Maps, Earth)</string>
     <string name="action_export_csv">Export CSV (Google Sheets, My Maps)</string>
     <string name="msg_export_failed">Export failed</string>

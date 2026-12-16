@@ -8,23 +8,30 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
+import com.polynasia.shotpin.data.backup.BackupFormatException
+import com.polynasia.shotpin.data.backup.BackupManager
+import com.polynasia.shotpin.data.backup.RestoreResult
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.export.ExportFormat
 import com.polynasia.shotpin.export.ExportSpot
-import com.polynasia.shotpin.export.ExportWriter
+import com.polynasia.shotpin.export.DocumentIo
 import com.polynasia.shotpin.export.SpotExporter
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.util.zip.ZipException
 
 data class SpotListItem(
     val id: Long,
@@ -38,14 +45,25 @@ data class SpotListItem(
 class SpotListViewModel(
     private val repository: SpotRepository,
     private val filter: CategoryFilter,
-    private val exportWriter: ExportWriter,
+    private val documentIo: DocumentIo,
+    private val backupManager: BackupManager,
     private val saveScope: CoroutineScope,
+    /** App-wide, so a backup still running after the screen was left blocks a second one. */
+    private val backupRunning: MutableStateFlow<Boolean>,
 ) : ViewModel() {
 
     sealed interface Event {
         data class Exported(val count: Int) : Event
         data object ExportFailed : Event
+        data object BackupWritten : Event
+        data object BackupFailed : Event
+        data class Restored(val result: RestoreResult) : Event
+        data object RestoreNotABackup : Event
+        data object RestoreFailed : Event
     }
+
+    /** True while a backup or restore runs; menu entries are disabled meanwhile. */
+    val busy: StateFlow<Boolean> = backupRunning.asStateFlow()
 
     private val events = Channel<Event>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
@@ -101,7 +119,38 @@ class SpotListViewModel(
                     )
                 }
             val content = SpotExporter(uncategorizedName).export(spots, format, title)
-            events.send(if (exportWriter.write(target, content)) Event.Exported(spots.size) else Event.ExportFailed)
+            events.send(if (documentIo.write(target, content)) Event.Exported(spots.size) else Event.ExportFailed)
+        }
+    }
+
+    /** Writes all spots, categories and photos (ignores the filter). */
+    fun backup(target: Uri) = runExclusive {
+        val ok = documentIo.write(target) { backupManager.writeBackup(it) }
+        events.send(if (ok) Event.BackupWritten else Event.BackupFailed)
+    }
+
+    fun restore(source: Uri) = runExclusive {
+        val event = try {
+            documentIo.read(source) { backupManager.restore(it) }?.let { Event.Restored(it) } ?: Event.RestoreFailed
+        } catch (_: BackupFormatException) {
+            Event.RestoreNotABackup
+        } catch (_: ZipException) {
+            Event.RestoreNotABackup
+        } catch (_: IOException) {
+            Event.RestoreFailed
+        }
+        events.send(event)
+    }
+
+    /** Runs in [saveScope]: a backup or restore must not stop when the screen is left. */
+    private fun runExclusive(block: suspend () -> Unit) {
+        if (!backupRunning.compareAndSet(expect = false, update = true)) return
+        saveScope.launch {
+            try {
+                block()
+            } finally {
+                backupRunning.value = false
+            }
         }
     }
 
@@ -116,8 +165,10 @@ class SpotListViewModel(
                 SpotListViewModel(
                     container.spotRepository,
                     container.categoryFilter,
-                    container.exportWriter,
+                    container.documentIo,
+                    container.backupManager,
                     container.appScope,
+                    container.backupRunning,
                 )
             }
         }

@@ -36,6 +36,13 @@ and copy the `SHA1` line of variant `debug` (on Windows: `gradlew.bat signingRep
 or the Gradle panel in Android Studio: app > Tasks > android > signingReport).
 Add that SHA-1 to the key's Android restriction for every new PC.
 
+## Data safety
+
+Android's cloud Auto Backup keeps the spots, but not the photos (they would exceed the
+25 MB limit). Use "Create backup" in the spot list menu now and then and keep the ZIP
+somewhere safe (e.g. Google Drive). "Restore backup" merges it into the current data
+and also brings back photos after a reinstall; restoring the same file twice is harmless.
+
 ## Command line
 
 ```

@@ -57,8 +57,12 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 ## Data safety
 - [done] Android Auto Backup covers the database only (photos would exceed the 25 MB
   quota). Device-to-device transfer also includes photos.
-- [open] Own backup export: ZIP with database contents (JSON) and photos, written via
-  the system file picker; the app can re-import it (merge, no duplicates of identical spots).
+- [done] Own backup (list menu): ZIP with `backup.json` (categories, spots, photo names)
+  and all photos, saved through the system file dialog. Restore merges into the current
+  data: categories by name, spots with the same creation time and position count as
+  present, photos already there are skipped, missing photo files of present spots are
+  written (the state after a cloud Auto Backup restore). Restoring twice changes nothing;
+  an interrupted restore is completed by running it again.
 
 ## Later (not in the MVP)
 - App shortcut and Quick Settings tile for "pin here" without opening the map.

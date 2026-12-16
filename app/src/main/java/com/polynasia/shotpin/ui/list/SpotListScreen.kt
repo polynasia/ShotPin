@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -87,6 +89,14 @@ fun SpotListScreen(
         }
     }
 
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ZIP_MIME)) { uri ->
+        if (uri != null) viewModel.backup(uri)
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.restore(uri)
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.eventFlow.collect { event ->
             snackbar.showSnackbar(
@@ -94,6 +104,16 @@ fun SpotListScreen(
                     is SpotListViewModel.Event.Exported ->
                         resources.getQuantityString(R.plurals.msg_exported, event.count, event.count)
                     SpotListViewModel.Event.ExportFailed -> exportFailedText
+                    SpotListViewModel.Event.BackupWritten -> resources.getString(R.string.msg_backup_written)
+                    SpotListViewModel.Event.BackupFailed -> resources.getString(R.string.msg_backup_failed)
+                    is SpotListViewModel.Event.Restored -> resources.getString(
+                        R.string.msg_restored,
+                        event.result.spotsAdded,
+                        event.result.photosAdded,
+                        event.result.spotsSkipped,
+                    )
+                    SpotListViewModel.Event.RestoreNotABackup -> resources.getString(R.string.msg_not_a_backup)
+                    SpotListViewModel.Event.RestoreFailed -> resources.getString(R.string.msg_restore_failed)
                 },
             )
         }
@@ -114,12 +134,13 @@ fun SpotListScreen(
                         Icon(Icons.Filled.Category, stringResource(R.string.action_manage_categories))
                     }
                     Box {
-                        IconButton(onClick = { exportMenu = true }, enabled = items.isNotEmpty()) {
-                            Icon(Icons.Filled.FileDownload, stringResource(R.string.action_export))
+                        IconButton(onClick = { exportMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
                             ExportFormat.entries.forEach { format ->
                                 DropdownMenuItem(
+                                    enabled = items.isNotEmpty(),
                                     text = {
                                         Text(
                                             stringResource(
@@ -136,6 +157,23 @@ fun SpotListScreen(
                                     },
                                 )
                             }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                enabled = hasSpots && !busy,
+                                text = { Text(stringResource(R.string.action_backup)) },
+                                onClick = {
+                                    exportMenu = false
+                                    backupLauncher.launch(datedFileName("ShotPin-backup", "zip"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                enabled = !busy,
+                                text = { Text(stringResource(R.string.action_restore)) },
+                                onClick = {
+                                    exportMenu = false
+                                    restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                                },
+                            )
                         }
                     }
                 },
@@ -143,6 +181,7 @@ fun SpotListScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             CategoryFilterRow(
                 categories = categories,
                 selected = selection,
@@ -165,8 +204,12 @@ fun SpotListScreen(
     }
 }
 
-private fun exportFileName(format: ExportFormat): String =
-    "ShotPin-" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + "." + format.extension
+private const val ZIP_MIME = "application/zip"
+
+private fun exportFileName(format: ExportFormat): String = datedFileName("ShotPin", format.extension)
+
+private fun datedFileName(prefix: String, extension: String): String =
+    prefix + "-" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + "." + extension
 
 @Composable
 private fun SpotList(items: List<SpotListItem>, onOpenSpot: (Long) -> Unit) {
