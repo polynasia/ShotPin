@@ -169,6 +169,16 @@ class BackupManagerTest {
     }
 
     @Test
+    fun leftoverPartFilesAreRemovedOnRestore() = runTest {
+        val backup = sourceBackup()
+        val leftover = File(store.directory, "dead.jpg.part").apply { writeBytes(byteArrayOf(1)) }
+
+        BackupManager(newDatabase(), store).restore(ByteArrayInputStream(backup))
+
+        assertFalse(leftover.exists())
+    }
+
+    @Test
     fun fileWithoutManifestIsRejected() = runTest {
         val target = newDatabase()
         listOf("not a zip at all".toByteArray(), zip("photos/a.jpg" to byteArrayOf(1))).forEach { bytes ->

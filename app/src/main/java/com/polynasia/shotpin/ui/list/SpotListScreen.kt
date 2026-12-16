@@ -35,12 +35,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,13 +70,10 @@ fun SpotListScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val hasSpots by viewModel.hasSpots.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
     var exportMenu by remember { mutableStateOf(false) }
 
     val exportTitle = stringResource(R.string.app_name)
     val uncategorizedName = stringResource(R.string.label_uncategorized)
-    val exportFailedText = stringResource(R.string.msg_export_failed)
-    val resources = LocalResources.current
     // One launcher per format: the contract fixes the MIME type, and the callback then knows
     // the format without state that would be lost if the activity is recreated meanwhile.
     val exportLaunchers = ExportFormat.entries.associateWith { format ->
@@ -97,30 +90,7 @@ fun SpotListScreen(
         if (uri != null) viewModel.restore(uri)
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.eventFlow.collect { event ->
-            snackbar.showSnackbar(
-                when (event) {
-                    is SpotListViewModel.Event.Exported ->
-                        resources.getQuantityString(R.plurals.msg_exported, event.count, event.count)
-                    SpotListViewModel.Event.ExportFailed -> exportFailedText
-                    SpotListViewModel.Event.BackupWritten -> resources.getString(R.string.msg_backup_written)
-                    SpotListViewModel.Event.BackupFailed -> resources.getString(R.string.msg_backup_failed)
-                    is SpotListViewModel.Event.Restored -> resources.getString(
-                        R.string.msg_restored,
-                        event.result.spotsAdded,
-                        event.result.photosAdded,
-                        event.result.spotsSkipped,
-                    )
-                    SpotListViewModel.Event.RestoreNotABackup -> resources.getString(R.string.msg_not_a_backup)
-                    SpotListViewModel.Event.RestoreFailed -> resources.getString(R.string.msg_restore_failed)
-                },
-            )
-        }
-    }
-
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_spots)) },

@@ -26,15 +26,16 @@ MAPS_API_KEY=AIza...
 
 The key is restricted in the Google Cloud console to Android apps with package
 `com.polynasia.shotpin` and the debug SHA-1 of each PC you build on. To read the
-SHA-1 of a PC, run in the repo root:
+SHA-1 of a PC, open the Terminal in Android Studio (repo root) and run:
 
 ```
-gradlew signingReport
+.\gradlew signingReport
 ```
 
-and copy the `SHA1` line of variant `debug` (on Windows: `gradlew.bat signingReport`,
-or the Gradle panel in Android Studio: app > Tasks > android > signingReport).
-Add that SHA-1 to the key's Android restriction for every new PC.
+(`./gradlew signingReport` on macOS/Linux.) Copy the `SHA1` line of variant `debug`.
+Without a terminal: in the Gradle tool window use "Execute Gradle Task" (or press Ctrl
+twice) and enter `gradle signingReport`. Add that SHA-1 to the key's Android restriction
+for every new PC.
 
 ## Data safety
 

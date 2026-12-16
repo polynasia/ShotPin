@@ -2,7 +2,11 @@ package com.polynasia.shotpin.map.google
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
@@ -28,8 +32,13 @@ object GoogleMapRenderer : MapRenderer {
         modifier: Modifier,
     ) {
         val cameraState = rememberCameraPositionState()
+        // Saved with the camera position: returning to the map must not replay an old move
+        // over where the user had panned to.
+        var appliedRequest by rememberSaveable { mutableStateOf<Long?>(null) }
         LaunchedEffect(camera) {
             camera ?: return@LaunchedEffect
+            if (camera.requestId == appliedRequest) return@LaunchedEffect
+            appliedRequest = camera.requestId
             cameraState.animate(
                 CameraUpdateFactory.newLatLngZoom(
                     LatLng(camera.target.latitude, camera.target.longitude),

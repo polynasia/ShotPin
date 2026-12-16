@@ -1,6 +1,21 @@
 package com.polynasia.shotpin.ui
 
 import android.os.Bundle
+import android.content.res.Resources
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
+import com.polynasia.shotpin.R
+import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,46 +38,75 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val mapRenderer = (application as ShotPinApp).container.mapRenderer
+        val container = (application as ShotPinApp).container
+        val mapRenderer = container.mapRenderer
         setContent {
             ShotPinTheme {
                 val navController = rememberNavController()
-                NavHost(navController = navController, startDestination = ROUTE_MAP) {
-                    // Screens stay tappable while they animate out. Navigating only from the
-                    // resumed entry stops double taps from popping the start destination (blank
-                    // app) or stacking two editors for one spot (stale text overwrites newer).
-                    fun NavBackStackEntry.navigate(route: String) {
-                        if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.navigate(route)
+                val resultSnackbar = remember { SnackbarHostState() }
+                val resources = LocalResources.current
+                val results = remember { container.backgroundResults.receiveAsFlow() }
+                CollectWhenResumed(results) { result ->
+                    resultSnackbar.showSnackbar(resultMessage(resources, result))
+                }
+                Box(Modifier.fillMaxSize()) {
+                    NavHost(navController = navController, startDestination = ROUTE_MAP) {
+                        // Screens stay tappable while they animate out. Navigating only from the
+                        // resumed entry stops double taps from popping the start destination (blank
+                        // app) or stacking two editors for one spot (stale text overwrites newer).
+                        fun NavBackStackEntry.navigate(route: String) {
+                            if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.navigate(route)
+                        }
+                        fun NavBackStackEntry.back() {
+                            if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.popBackStack()
+                        }
+                        composable(ROUTE_MAP) { entry ->
+                            MapScreen(
+                                mapRenderer = mapRenderer,
+                                onShowList = { entry.navigate(ROUTE_LIST) },
+                                onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
+                            )
+                        }
+                        composable(ROUTE_LIST) { entry ->
+                            SpotListScreen(
+                                onBack = { entry.back() },
+                                onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
+                                onManageCategories = { entry.navigate(ROUTE_CATEGORIES) },
+                            )
+                        }
+                        composable(ROUTE_CATEGORIES) { entry ->
+                            CategoriesScreen(onBack = { entry.back() })
+                        }
+                        composable(
+                            "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}",
+                            arguments = listOf(navArgument(SpotEditorViewModel.ARG_SPOT_ID) { type = NavType.LongType }),
+                        ) { entry ->
+                            SpotEditorScreen(onBack = { entry.back() })
+                        }
                     }
-                    fun NavBackStackEntry.back() {
-                        if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.popBackStack()
-                    }
-                    composable(ROUTE_MAP) { entry ->
-                        MapScreen(
-                            mapRenderer = mapRenderer,
-                            onShowList = { entry.navigate(ROUTE_LIST) },
-                            onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
-                        )
-                    }
-                    composable(ROUTE_LIST) { entry ->
-                        SpotListScreen(
-                            onBack = { entry.back() },
-                            onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
-                            onManageCategories = { entry.navigate(ROUTE_CATEGORIES) },
-                        )
-                    }
-                    composable(ROUTE_CATEGORIES) { entry ->
-                        CategoriesScreen(onBack = { entry.back() })
-                    }
-                    composable(
-                        "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}",
-                        arguments = listOf(navArgument(SpotEditorViewModel.ARG_SPOT_ID) { type = NavType.LongType }),
-                    ) { entry ->
-                        SpotEditorScreen(onBack = { entry.back() })
-                    }
+                    // Results of work that outlives its screen (export, backup, restore).
+                    SnackbarHost(
+                        resultSnackbar,
+                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp),
+                    )
                 }
             }
         }
+    }
+
+    private fun resultMessage(resources: Resources, result: BackgroundResult): String = when (result) {
+        is BackgroundResult.Exported -> resources.getQuantityString(R.plurals.msg_exported, result.count, result.count)
+        BackgroundResult.ExportFailed -> resources.getString(R.string.msg_export_failed)
+        BackgroundResult.BackupWritten -> resources.getString(R.string.msg_backup_written)
+        BackgroundResult.BackupFailed -> resources.getString(R.string.msg_backup_failed)
+        is BackgroundResult.Restored -> resources.getString(
+            R.string.msg_restored,
+            result.result.spotsAdded,
+            result.result.photosAdded,
+            result.result.spotsSkipped,
+        )
+        BackgroundResult.RestoreNotABackup -> resources.getString(R.string.msg_not_a_backup)
+        BackgroundResult.RestoreFailed -> resources.getString(R.string.msg_restore_failed)
     }
 
     private companion object {

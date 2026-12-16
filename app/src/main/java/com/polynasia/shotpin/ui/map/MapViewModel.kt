@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 class MapViewModel(
     private val repository: SpotRepository,
@@ -65,7 +66,10 @@ class MapViewModel(
     val eventFlow = events.receiveAsFlow()
 
     private var lastLocation: GeoPoint? = null
-    private var cameraRequests = 0L
+    // Random start: the renderer keeps the last applied id across process death, and a
+    // fresh ViewModel counting from 0 could otherwise repeat it and be ignored.
+    private var cameraRequests = Random.nextLong(Long.MAX_VALUE / 2)
+    private var centeredOnStart = false
 
     fun toggleFilter(key: Long) = filter.toggle(key)
 
@@ -73,7 +77,15 @@ class MapViewModel(
 
     fun hasLocationPermission(): Boolean = locationProvider.hasPermission()
 
+    /** Centers once per ViewModel, not each time the map is shown again (back, rotation). */
+    fun centerOnStart() {
+        if (centeredOnStart) return
+        centeredOnStart = true
+        centerOnMyLocation()
+    }
+
     fun centerOnMyLocation() {
+        centeredOnStart = true // any centering counts, e.g. right after a permission grant
         viewModelScope.launch {
             val location = locationProvider.currentLocation() ?: run {
                 events.send(Event.NoLocation)

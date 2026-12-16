@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,13 +75,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
+import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import com.polynasia.shotpin.ui.common.isPermanentlyDenied
+import com.polynasia.shotpin.ui.common.openAppSettings
 import com.polynasia.shotpin.voice.rememberSpeechInput
 import kotlinx.coroutines.launch
 
@@ -119,8 +127,18 @@ fun SpotEditorScreen(
         onResult = viewModel::onDictation,
         onError = { noMatch -> scope.launch { snackbar.showSnackbar(if (noMatch) noSpeechText else voiceErrorText) } },
     )
+    val activity = LocalActivity.current
+    val micDeniedText = stringResource(R.string.msg_microphone_denied)
+    val settingsText = stringResource(R.string.action_settings)
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) speech.start()
+        if (granted) {
+            speech.start()
+        } else if (isPermanentlyDenied(activity, arrayOf(Manifest.permission.RECORD_AUDIO))) {
+            scope.launch {
+                val action = snackbar.showSnackbar(micDeniedText, settingsText, withDismissAction = true)
+                if (action == SnackbarResult.ActionPerformed) openAppSettings(context)
+            }
+        }
     }
 
     // Leaving the screen (back, home, process kept) must not lose the last typed characters.
@@ -128,17 +146,18 @@ fun SpotEditorScreen(
         onDispose { viewModel.flush() }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.eventFlow.collect { event ->
-            when (event) {
-                SpotEditorViewModel.Event.Deleted -> onBack()
-                is SpotEditorViewModel.Event.PhotosFailed -> snackbar.showSnackbar(photosFailedText)
-            }
+    CollectWhenResumed(viewModel.eventFlow) { event ->
+        when (event) {
+            SpotEditorViewModel.Event.Deleted -> onBack()
+            is SpotEditorViewModel.Event.PhotosFailed -> snackbar.showSnackbar(photosFailedText)
         }
     }
 
-    LaunchedEffect(state.missing) {
-        if (state.missing) onBack()
+    // The spot can turn out missing while the enter animation runs (not yet RESUMED), when
+    // navigating back would be ignored; wait for RESUMED.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(state.missing, lifecycleOwner) {
+        if (state.missing) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { onBack() }
     }
 
     Scaffold(

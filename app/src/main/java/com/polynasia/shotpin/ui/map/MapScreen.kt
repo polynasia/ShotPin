@@ -1,6 +1,7 @@
 package com.polynasia.shotpin.ui.map
 
 import android.Manifest
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,17 +34,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.BuildConfig
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.map.MapRenderer
+import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import com.polynasia.shotpin.ui.common.isPermanentlyDenied
+import com.polynasia.shotpin.ui.common.openAppSettings
+import kotlinx.coroutines.launch
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import com.polynasia.shotpin.ui.filter.CategoryFilterRow
 
@@ -63,21 +73,37 @@ fun MapScreen(
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
 
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    val deniedText = stringResource(R.string.msg_location_denied)
+    val settingsText = stringResource(R.string.action_settings)
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         hasPermission = result.values.any { it }
-        if (hasPermission) viewModel.centerOnMyLocation()
+        if (hasPermission) {
+            viewModel.centerOnMyLocation()
+        } else if (isPermanentlyDenied(activity, LOCATION_PERMISSIONS)) {
+            // Android no longer shows the dialog; without this the buttons would do nothing.
+            scope.launch {
+                val action = snackbar.showSnackbar(deniedText, settingsText, withDismissAction = true)
+                if (action == SnackbarResult.ActionPerformed) openAppSettings(context)
+            }
+        }
     }
-    val requestPermission = {
-        permissionLauncher.launch(
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-        )
+    val requestPermission = { permissionLauncher.launch(LOCATION_PERMISSIONS) }
+
+    // Picks up a permission granted in the system settings while the app was in background.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val granted = viewModel.hasLocationPermission()
+        if (granted && !hasPermission) viewModel.centerOnStart()
+        hasPermission = granted
     }
 
     LaunchedEffect(Unit) {
         if (hasPermission) {
-            viewModel.centerOnMyLocation()
+            viewModel.centerOnStart()
         } else if (!askedOnce) {
             askedOnce = true
             requestPermission()
@@ -85,12 +111,10 @@ fun MapScreen(
     }
 
     val noLocationText = stringResource(R.string.msg_no_location)
-    LaunchedEffect(Unit) {
-        viewModel.eventFlow.collect { event ->
-            when (event) {
-                is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
-                MapViewModel.Event.NoLocation -> snackbar.showSnackbar(noLocationText)
-            }
+    CollectWhenResumed(viewModel.eventFlow) { event ->
+        when (event) {
+            is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
+            MapViewModel.Event.NoLocation -> snackbar.showSnackbar(noLocationText)
         }
     }
 
@@ -159,6 +183,9 @@ fun MapScreen(
         }
     }
 }
+
+private val LOCATION_PERMISSIONS =
+    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 @Composable
 private fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}) {

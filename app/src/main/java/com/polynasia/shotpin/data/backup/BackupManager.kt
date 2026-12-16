@@ -57,6 +57,8 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
     }
 
     suspend fun restore(input: InputStream): RestoreResult = withContext(Dispatchers.IO) {
+        // Leftovers of a restore killed mid-photo; only one restore runs at a time.
+        photoStore.directory.listFiles { file -> file.name.endsWith(".part") }?.forEach { it.delete() }
         ZipInputStream(input.buffered()).use { zip ->
             val first = zip.nextEntry
             if (first == null || first.name != MANIFEST) throw BackupFormatException("Not a ShotPin backup")

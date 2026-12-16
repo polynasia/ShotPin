@@ -9,10 +9,12 @@ import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.google.GoogleMapRenderer
+import com.polynasia.shotpin.ui.BackgroundResult
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Manual dependency wiring; small enough that a DI framework would not pay off. */
@@ -23,6 +25,7 @@ class AppContainer(context: Context) {
     val spotRepository = SpotRepository(database, photoStore)
     val backupManager = BackupManager(database, photoStore)
     val backupRunning = MutableStateFlow(false)
+    val backgroundResults = Channel<BackgroundResult>(Channel.BUFFERED)
     val locationProvider = LocationProvider(context)
     val categoryFilter = CategoryFilter()
     val documentIo = DocumentIo(context)

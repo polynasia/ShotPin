@@ -69,6 +69,13 @@ Build, lint and unit tests in one run (repo root):
   the last known location.
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
 - `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
+  One-shot ViewModel events are collected with `ui/common/CollectWhenResumed` (only while
+  RESUMED, so the navigation guard below never swallows them). Results of export, backup
+  and restore go through `AppContainer.backgroundResults` and are shown by a snackbar host
+  in `MainActivity`, also after the list screen was left. The map centers on the user
+  once per `MapViewModel`; `GoogleMapRenderer` saves the last applied camera request id so
+  returning to the map keeps the user's position. A permanently denied permission offers
+  the app settings.
   Navigation runs only from the RESUMED back-stack entry: screens stay tappable while
   animating out, and a double tap would otherwise pop the start destination (blank app)
   or stack two editors for one spot (the stale one overwrites newer text).
@@ -104,15 +111,17 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.5: 46 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+Last updated in 0.1.6: 47 unit tests (3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-9 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
+10 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
 3 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.6: fixes from the overall review (lost navigation events, map re-centering, denied
+  permissions, result messages after leaving the list, restore leftovers, README).
 - 0.1.5: own backup (ZIP with photos) and restore with merge.
 - 0.1.4: export of filtered spots as KML or CSV.
 - 0.1.3: category management; category filter for list and map.

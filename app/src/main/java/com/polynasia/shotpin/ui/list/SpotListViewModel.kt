@@ -10,16 +10,16 @@ import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.backup.BackupFormatException
 import com.polynasia.shotpin.data.backup.BackupManager
-import com.polynasia.shotpin.data.backup.RestoreResult
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.export.ExportFormat
 import com.polynasia.shotpin.export.ExportSpot
 import com.polynasia.shotpin.export.DocumentIo
 import com.polynasia.shotpin.export.SpotExporter
 import com.polynasia.shotpin.model.GeoPoint
+import com.polynasia.shotpin.ui.BackgroundResult
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -50,23 +49,11 @@ class SpotListViewModel(
     private val saveScope: CoroutineScope,
     /** App-wide, so a backup still running after the screen was left blocks a second one. */
     private val backupRunning: MutableStateFlow<Boolean>,
+    /** App-wide, so results still reach the user after the list screen was left. */
+    private val results: SendChannel<BackgroundResult>,
 ) : ViewModel() {
-
-    sealed interface Event {
-        data class Exported(val count: Int) : Event
-        data object ExportFailed : Event
-        data object BackupWritten : Event
-        data object BackupFailed : Event
-        data class Restored(val result: RestoreResult) : Event
-        data object RestoreNotABackup : Event
-        data object RestoreFailed : Event
-    }
-
     /** True while a backup or restore runs; menu entries are disabled meanwhile. */
     val busy: StateFlow<Boolean> = backupRunning.asStateFlow()
-
-    private val events = Channel<Event>(Channel.BUFFERED)
-    val eventFlow = events.receiveAsFlow()
 
     val categories: StateFlow<List<CategoryEntity>> =
         repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -119,27 +106,27 @@ class SpotListViewModel(
                     )
                 }
             val content = SpotExporter(uncategorizedName).export(spots, format, title)
-            events.send(if (documentIo.write(target, content)) Event.Exported(spots.size) else Event.ExportFailed)
+            results.send(if (documentIo.write(target, content)) BackgroundResult.Exported(spots.size) else BackgroundResult.ExportFailed)
         }
     }
 
     /** Writes all spots, categories and photos (ignores the filter). */
     fun backup(target: Uri) = runExclusive {
         val ok = documentIo.write(target) { backupManager.writeBackup(it) }
-        events.send(if (ok) Event.BackupWritten else Event.BackupFailed)
+        results.send(if (ok) BackgroundResult.BackupWritten else BackgroundResult.BackupFailed)
     }
 
     fun restore(source: Uri) = runExclusive {
         val event = try {
-            documentIo.read(source) { backupManager.restore(it) }?.let { Event.Restored(it) } ?: Event.RestoreFailed
+            documentIo.read(source) { backupManager.restore(it) }?.let { BackgroundResult.Restored(it) } ?: BackgroundResult.RestoreFailed
         } catch (_: BackupFormatException) {
-            Event.RestoreNotABackup
+            BackgroundResult.RestoreNotABackup
         } catch (_: ZipException) {
-            Event.RestoreNotABackup
+            BackgroundResult.RestoreNotABackup
         } catch (_: IOException) {
-            Event.RestoreFailed
+            BackgroundResult.RestoreFailed
         }
-        events.send(event)
+        results.send(event)
     }
 
     /** Runs in [saveScope]: a backup or restore must not stop when the screen is left. */
@@ -169,6 +156,7 @@ class SpotListViewModel(
                     container.backupManager,
                     container.appScope,
                     container.backupRunning,
+                    container.backgroundResults,
                 )
             }
         }
