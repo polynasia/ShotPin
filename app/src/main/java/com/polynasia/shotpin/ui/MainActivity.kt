@@ -23,6 +23,11 @@ import com.polynasia.shotpin.R
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
 import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.navigation.NavBackStackEntry
@@ -61,7 +66,21 @@ class MainActivity : ComponentActivity() {
                     resultSnackbar.showSnackbar(resultMessage(resources, result))
                 }
                 Box(Modifier.fillMaxSize()) {
-                    NavHost(navController = navController, startDestination = ROUTE_MAP) {
+                    // On pop the leaving screen is drawn above the one returned to while it
+                    // animates out, and its Scaffold swallows every tap meant for the screen
+                    // below. So back switches instantly; forward keeps a short fade (the new
+                    // screen is on top there and gets the taps).
+                    NavHost(
+                        navController = navController,
+                        startDestination = ROUTE_MAP,
+                        enterTransition = { fadeIn(tween(FORWARD_FADE_MS)) },
+                        exitTransition = { fadeOut(tween(FORWARD_FADE_MS)) },
+                        popEnterTransition = { EnterTransition.None },
+                        popExitTransition = { ExitTransition.None },
+                        // The system back gesture (predictive back) has its own pop animation.
+                        predictivePopEnterTransition = { _ -> EnterTransition.None },
+                        predictivePopExitTransition = { _ -> ExitTransition.None },
+                    ) {
                         // Screens stay tappable while they animate out. Navigating only from the
                         // top entry stops double taps from popping the start destination (blank
                         // app) or stacking two editors for one spot (stale text overwrites newer).
@@ -140,5 +159,6 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_SPOT = "spot"
         const val ROUTE_CATEGORIES = "categories"
         const val ROUTE_SETTINGS = "settings"
+        const val FORWARD_FADE_MS = 150
     }
 }

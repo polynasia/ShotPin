@@ -89,8 +89,12 @@ Build, lint and unit tests in one run (repo root):
   Navigation runs only from the top back-stack entry (`currentBackStackEntry`): screens
   stay tappable while animating out, and a double tap would otherwise pop the start
   destination (blank app) or stack two editors for one spot (the stale one overwrites
-  newer text). Not a RESUMED check: entries become RESUMED only after the enter animation
-  (~700 ms), which dropped taps right after opening a screen.
+  newer text). Not a RESUMED check: entries become RESUMED only after the enter animation,
+  which dropped taps right after opening a screen.
+  Transitions: forward is a 150 ms fade, back is instant (also the predictive back
+  gesture, which has its own pop transitions in `NavHost`). On pop, Navigation Compose
+  draws the leaving screen above the one returned to while it animates out, and its
+  Scaffold swallows all taps; the default 700 ms pop fade made buttons dead after "back".
 - `ui/spot/SpotEditorViewModel.kt`: autosave (description debounced 500 ms, other fields
   at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
   screen; a mutex plus reading state under it keeps the newest value and blocks writes
@@ -141,6 +145,8 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.11: back switches screens instantly, forward fades in 150 ms; buttons work at
+  once after going back.
 - 0.1.10: app version shown in Settings.
 - 0.1.9: list and other screens react to the first tap right after opening.
 - 0.1.8: pick a point by long press, zoom and map type buttons, map starts at last view,
