@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -64,13 +63,16 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     NavHost(navController = navController, startDestination = ROUTE_MAP) {
                         // Screens stay tappable while they animate out. Navigating only from the
-                        // resumed entry stops double taps from popping the start destination (blank
+                        // top entry stops double taps from popping the start destination (blank
                         // app) or stacking two editors for one spot (stale text overwrites newer).
+                        // Not a RESUMED check: an entry only becomes RESUMED after its enter
+                        // animation, so taps right after opening a screen were dropped.
+                        fun NavBackStackEntry.isTop() = navController.currentBackStackEntry == this
                         fun NavBackStackEntry.navigate(route: String) {
-                            if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.navigate(route)
+                            if (isTop()) navController.navigate(route)
                         }
                         fun NavBackStackEntry.back() {
-                            if (lifecycle.currentState == Lifecycle.State.RESUMED) navController.popBackStack()
+                            if (isTop()) navController.popBackStack()
                         }
                         composable(ROUTE_MAP) { entry ->
                             MapScreen(
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
                                 onShowOnMap = { id ->
                                     // The map is below the list; it picks the request up on return.
-                                    if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                    if (entry.isTop()) {
                                         container.mapFocus.show(id)
                                         entry.back()
                                     }

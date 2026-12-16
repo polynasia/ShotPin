@@ -17,10 +17,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Collects one-shot events only while the screen is RESUMED. Navigation is ignored for
- * screens that are not resumed (double-tap guard), so an event received meanwhile, e.g.
- * during an enter animation or after Home, would otherwise be consumed and lost. Channel
- * events wait in their buffer until the screen is resumed again.
+ * Collects one-shot events only while the screen is RESUMED, so an event that arrives
+ * while the screen is leaving or after Home is not consumed by a screen that can no longer
+ * act on it. Channel events wait in their buffer until the screen is resumed again.
  */
 @Composable
 fun <T> CollectWhenResumed(flow: Flow<T>, onEvent: suspend (T) -> Unit) {

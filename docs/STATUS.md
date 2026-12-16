@@ -80,15 +80,17 @@ Build, lint and unit tests in one run (repo root):
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
 - `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
   One-shot ViewModel events are collected with `ui/common/CollectWhenResumed` (only while
-  RESUMED, so the navigation guard below never swallows them). Results of export, backup
+  RESUMED, so a leaving or backgrounded screen never swallows them). Results of export, backup
   and restore go through `AppContainer.backgroundResults` and are shown by a snackbar host
   in `MainActivity`, also after the list screen was left. The map centers on the user
   once per `MapViewModel`; `GoogleMapRenderer` saves the last applied camera request id so
   returning to the map keeps the user's position. A permanently denied permission offers
   the app settings.
-  Navigation runs only from the RESUMED back-stack entry: screens stay tappable while
-  animating out, and a double tap would otherwise pop the start destination (blank app)
-  or stack two editors for one spot (the stale one overwrites newer text).
+  Navigation runs only from the top back-stack entry (`currentBackStackEntry`): screens
+  stay tappable while animating out, and a double tap would otherwise pop the start
+  destination (blank app) or stack two editors for one spot (the stale one overwrites
+  newer text). Not a RESUMED check: entries become RESUMED only after the enter animation
+  (~700 ms), which dropped taps right after opening a screen.
 - `ui/spot/SpotEditorViewModel.kt`: autosave (description debounced 500 ms, other fields
   at once, `flush()` on leaving). Saves run in `AppContainer.appScope` so they survive the
   screen; a mutex plus reading state under it keeps the newest value and blocks writes
@@ -139,6 +141,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.9: list and other screens react to the first tap right after opening.
 - 0.1.8: pick a point by long press, zoom and map type buttons, map starts at last view,
   list tap shows the spot on the map, marker label opens the editor, dictation at cursor.
 - 0.1.7: dark theme with 12 accent colors plus System, settings screen, coral icon, dark

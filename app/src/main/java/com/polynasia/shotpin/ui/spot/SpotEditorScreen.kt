@@ -178,8 +178,8 @@ fun SpotEditorScreen(
         }
     }
 
-    // The spot can turn out missing while the enter animation runs (not yet RESUMED), when
-    // navigating back would be ignored; wait for RESUMED.
+    // The spot can turn out missing before the screen is RESUMED (enter animation, app in
+    // the background); leave only once it is resumed.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(state.missing, lifecycleOwner) {
         if (state.missing) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { onBack() }
