@@ -10,6 +10,7 @@ import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.data.settings.AppSettings
 import com.polynasia.shotpin.location.LocationSource
+import com.polynasia.shotpin.location.PinHere
 import com.polynasia.shotpin.map.CameraRequest
 import com.polynasia.shotpin.map.CameraView
 import com.polynasia.shotpin.map.LabelRequest
@@ -41,6 +42,7 @@ class MapViewModel(
     sealed interface Event {
         data class PinSaved(val spotId: Long) : Event
         data object NoLocation : Event
+        data object NoPermission : Event
         data object LocationOff : Event
         data object ApproximateOnly : Event
     }
@@ -86,6 +88,8 @@ class MapViewModel(
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val pinHere = PinHere(location, repository)
 
     private val events = Channel<Event>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
@@ -188,16 +192,21 @@ class MapViewModel(
         viewModelScope.launch {
             _busy.value = true
             try {
-                val point = picked ?: when {
-                    !location.isLocationEnabled() -> null.also { events.send(Event.LocationOff) }
-                    !location.hasPrecisePermission() -> null.also { events.send(Event.ApproximateOnly) }
-                    else -> location.pinLocation() ?: null.also { events.send(Event.NoLocation) }
-                }
-                if (point != null) {
-                    val id = repository.createSpot(point)
+                if (picked != null) {
+                    val id = repository.createSpot(picked)
                     // Only drop the draft if it was the one saved (not moved meanwhile).
-                    if (picked != null && _draft.value == picked) _draft.value = null
+                    if (_draft.value == picked) _draft.value = null
                     events.send(Event.PinSaved(id))
+                } else {
+                    events.send(
+                        when (val result = pinHere.save()) {
+                            is PinHere.Result.Saved -> Event.PinSaved(result.spotId)
+                            PinHere.Result.NoPermission -> Event.NoPermission
+                            PinHere.Result.LocationOff -> Event.LocationOff
+                            PinHere.Result.ApproximateOnly -> Event.ApproximateOnly
+                            PinHere.Result.NoLocation -> Event.NoLocation
+                        },
+                    )
                 }
             } finally {
                 _busy.value = false

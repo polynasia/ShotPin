@@ -54,6 +54,36 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Quick access window; not exported: the launcher starts static shortcuts as the
+             app, and the tile is the app's own service. Own task so it never brings the
+             map up behind it. showWhenLocked in the manifest (not only at runtime): Android
+             14+ SystemUI checks it before launching the tile's PendingIntent over the lock
+             screen. -->
+        <activity
+            android:name=".ui.quickpin.QuickPinActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.ShotPin.QuickPin" />
+
+        <service
+            android:name=".service.QuickPinTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_quick_pin"
+            android:label="@string/quick_pin_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
     </application>
 </manifest>

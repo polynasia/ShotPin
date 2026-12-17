@@ -1,10 +1,6 @@
 package com.polynasia.shotpin.ui.map
 
 import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +64,7 @@ import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
 import com.polynasia.shotpin.ui.common.isPermanentlyDenied
 import com.polynasia.shotpin.ui.common.openAppSettings
+import com.polynasia.shotpin.ui.common.openLocationSettings
 import kotlinx.coroutines.launch
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import com.polynasia.shotpin.ui.filter.CategoryFilterRow
@@ -170,6 +167,8 @@ fun MapScreen(
         when (event) {
             is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
             MapViewModel.Event.NoLocation -> scope.launch { snackbar.showSnackbar(noLocationText) }
+            // Only if the permission was revoked while the map was open.
+            MapViewModel.Event.NoPermission -> requestPermission()
             MapViewModel.Event.LocationOff -> showHint(locationOffText, turnOnText) { openLocationSettings(context) }
             // Android 12+ answers the request with the "upgrade to precise" dialog.
             MapViewModel.Event.ApproximateOnly -> showHint(approximateText, allowText) { requestPermission() }
@@ -285,14 +284,6 @@ private fun viewTypeAction(next: MapViewType): Int = when (next) {
     MapViewType.ROAD -> R.string.action_show_road_map
     MapViewType.SATELLITE -> R.string.action_show_satellite
     MapViewType.HYBRID -> R.string.action_show_hybrid
-}
-
-private fun openLocationSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        openAppSettings(context)
-    }
 }
 
 private val LOCATION_PERMISSIONS =

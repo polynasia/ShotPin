@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app icon; the shortcut can also be dragged to the home screen. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pin_here"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_pin"
+        android:shortcutShortLabel="@string/quick_pin_label">
+        <intent
+            android:action="com.polynasia.shotpin.action.PIN_HERE"
+            android:targetClass="com.polynasia.shotpin.ui.quickpin.QuickPinActivity"
+            android:targetPackage="com.polynasia.shotpin" />
+    </shortcut>
+</shortcuts>

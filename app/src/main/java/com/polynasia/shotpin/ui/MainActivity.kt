@@ -1,5 +1,7 @@
 package com.polynasia.shotpin.ui
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +24,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.EnterTransition
@@ -45,8 +49,15 @@ import com.polynasia.shotpin.ui.spot.SpotEditorViewModel
 import com.polynasia.shotpin.ui.theme.ShotPinTheme
 
 class MainActivity : ComponentActivity() {
+    /** Spots to open in the editor, from the quick access window ("Add description"). */
+    private val openSpotRequests = Channel<Long>(Channel.CONFLATED)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A recreated activity has handled its intent already; the editor is in the back stack.
+        // A task relaunched from Recents replays its root intent, which may be an old one.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) handleOpenSpot(intent)
         // Dark only: light system-bar icons regardless of the system's light/dark setting.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -128,6 +139,9 @@ class MainActivity : ComponentActivity() {
                             SpotEditorScreen(onBack = { entry.back() })
                         }
                     }
+                    LaunchedEffect(navController) {
+                        openSpotRequests.receiveAsFlow().collect { id -> navController.navigate("$ROUTE_SPOT/$id") }
+                    }
                     // Results of work that outlives its screen (export, backup, restore).
                     SnackbarHost(
                         resultSnackbar,
@@ -154,12 +168,31 @@ class MainActivity : ComponentActivity() {
         BackgroundResult.PhotosFailed -> resources.getString(R.string.msg_photos_failed)
     }
 
-    private companion object {
-        const val ROUTE_MAP = "map"
-        const val ROUTE_LIST = "list"
-        const val ROUTE_SPOT = "spot"
-        const val ROUTE_CATEGORIES = "categories"
-        const val ROUTE_SETTINGS = "settings"
-        const val FORWARD_FADE_MS = 150
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenSpot(intent)
+    }
+
+    private fun handleOpenSpot(intent: Intent?) {
+        val spotId = intent?.getLongExtra(EXTRA_SPOT_ID, NO_SPOT) ?: NO_SPOT
+        if (spotId != NO_SPOT) openSpotRequests.trySend(spotId)
+    }
+
+    companion object {
+        private const val EXTRA_SPOT_ID = "com.polynasia.shotpin.extra.SPOT_ID"
+        private const val NO_SPOT = -1L
+
+        /** Opens the app (reusing a running instance) with the editor for [spotId] on top. */
+        fun openSpotIntent(context: Context, spotId: Long): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_SPOT_ID, spotId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        private const val ROUTE_MAP = "map"
+        private const val ROUTE_LIST = "list"
+        private const val ROUTE_SPOT = "spot"
+        private const val ROUTE_CATEGORIES = "categories"
+        private const val ROUTE_SETTINGS = "settings"
+        private const val FORWARD_FADE_MS = 150
     }
 }

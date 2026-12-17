@@ -49,9 +49,10 @@ class MapViewModelTest {
     private class FakeLocation(var current: GeoPoint?, var lastKnown: GeoPoint? = null) : LocationSource {
         /** A fresh fix takes time on a device; tests that care set a delay. */
         var fixDelayMillis = 0L
+        var permission = true
         var precise = true
         var enabled = true
-        override fun hasPermission() = current != null
+        override fun hasPermission() = permission
         override fun hasPrecisePermission() = precise
         override fun isLocationEnabled() = enabled
         override suspend fun currentLocation(): GeoPoint? {

@@ -25,6 +25,16 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - The map is used only through `MapRenderer`; Google Maps is the first implementation,
   further providers can be added without touching screens or data.
 
+## Quick access
+- [done] "Pin spot here" as an app shortcut (long press on the app icon, can be placed on
+  the home screen) and as a Quick Settings tile (also on the lock screen).
+- [done] Opens a small window instead of the map: "Saving spot here…" (cannot be closed
+  meanwhile, at most about 10 seconds), then "Spot saved" with "Add description" (opens the
+  editor) and "Done"; closes by itself after 5 seconds. On the lock screen, actions that
+  leave the window ask to unlock first. Same rules as "Pin here" (precise location,
+  location switch on, no stale position); on failure the window says why and offers
+  "Allow", "Turn on" or "Try again".
+
 ## Spot
 - [done] Fields: position, description, category (optional), created/updated time.
 - [done] Edit screen: description by text or by voice (Android `SpeechRecognizer`,
@@ -92,6 +102,5 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   variants of the 12 accents (all fail 4.5:1 as text on white).
 
 ## Later (not in the MVP)
-- App shortcut and Quick Settings tile for "pin here" without opening the map.
 - More map providers (e.g. MapLibre / OpenStreetMap).
 - Offline maps.

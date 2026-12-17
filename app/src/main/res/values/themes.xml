@@ -6,4 +6,11 @@
         <item name="android:windowBackground">@color/background</item>
         <item name="android:colorAccent">@color/default_accent</item>
     </style>
+
+    <!-- Quick access window: transparent, the dimmed backdrop and card are drawn in Compose. -->
+    <style name="Theme.ShotPin.QuickPin" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/default_accent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

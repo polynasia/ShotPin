@@ -80,7 +80,19 @@ Build, lint and unit tests in one run (repo root):
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
   database with default-category seeding. `data/SpotRepository.kt` on top.
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
-  the last known location.
+  the last known location. `location/PinHere.kt`: the shared "pin here" rules (permission,
+  location switch, precise, recent fix) used by the map and the quick access window.
+- `ui/quickpin/QuickPinActivity.kt`: quick access window (translucent activity, own task
+  via `taskAffinity=""`, not exported, shows on the lock screen). Location works there only
+  because a visible activity counts as "in use"; a background save would need "allow all
+  the time". Started by the static shortcut (`res/xml/shortcuts.xml`, target is a
+  non-exported activity, which launchers start as the app) and by
+  `service/QuickPinTileService.kt` (`startActivityAndCollapse` with a PendingIntent on
+  Android 14+, the Intent variant before; `showWhenLocked` must be in the manifest for
+  SystemUI to launch it over the lock screen). The window cannot be closed while saving:
+  location access ends when it is gone. "Add description" opens
+  `MainActivity.openSpotIntent` (extra handled in `onCreate`/`onNewIntent`, navigates to
+  the editor on top of the current screen).
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
 - `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
   One-shot ViewModel events are collected with `ui/common/CollectWhenResumed` (only while
@@ -155,16 +167,18 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.14: 82 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+Last updated in 0.1.15: 86 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 11 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
-7 `DescriptionTextTest`, 7 `SpotEditorViewModelTest`), all green.
+7 `DescriptionTextTest`, 7 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.15: quick access "Pin spot here": app shortcut and Quick Settings tile open a small
+  window that saves at the current position.
 - 0.1.14: backup and restore run under a foreground service with a progress
   notification; a failed backup deletes its partial file.
 - 0.1.13: review fixes: "Pin here" needs precise location and the location switch, photo
