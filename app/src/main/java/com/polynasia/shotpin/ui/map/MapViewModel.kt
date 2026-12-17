@@ -137,10 +137,10 @@ class MapViewModel(
         centeredOnStart = true
         startJob = viewModelScope.launch {
             if (!hadSavedView) {
-                location.lastKnownLocation()?.let { moveTo(it, DEFAULT_ZOOM, animate = false) }
+                location.lastKnownLocation()?.let { moveTo(it, CameraRequest.MAX_ZOOM, animate = false) }
             }
             val fresh = location.currentLocation() ?: return@launch
-            moveTo(fresh, DEFAULT_ZOOM, animate = true)
+            moveTo(fresh, CameraRequest.MAX_ZOOM, animate = true)
         }
     }
 
@@ -157,7 +157,7 @@ class MapViewModel(
                 events.send(Event.NoLocation)
                 return@launch
             }
-            moveTo(current, DEFAULT_ZOOM, animate = true)
+            moveTo(current, CameraRequest.MAX_ZOOM, animate = true)
         }
     }
 
@@ -229,7 +229,6 @@ class MapViewModel(
     }
 
     companion object {
-        const val DEFAULT_ZOOM = 16f
         const val FOCUS_ZOOM = 17f
 
         /** Germany as a whole, for the very first start without a known position. */

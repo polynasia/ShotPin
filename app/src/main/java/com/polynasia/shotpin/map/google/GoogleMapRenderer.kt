@@ -87,7 +87,8 @@ object GoogleMapRenderer : MapRenderer {
             appliedRequest = camera.id
             val current = cameraState.position
             val (target, zoom) = when (camera) {
-                is CameraRequest.MoveTo -> camera.target.toLatLng() to camera.zoom
+                // Clamped here so a following zoom step builds on a real level (see pending).
+                is CameraRequest.MoveTo -> camera.target.toLatLng() to camera.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
                 is CameraRequest.ZoomBy -> {
                     val baseZoom = pending.zoom ?: current.zoom
                     (pending.target ?: current.target) to (baseZoom + camera.delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
@@ -207,6 +208,7 @@ object GoogleMapRenderer : MapRenderer {
 }
 
 private const val MIN_ZOOM = 2f
+/** Google Maps' highest level for most places; CameraRequest.MAX_ZOOM ends up here. */
 private const val MAX_ZOOM = 21f
 
 /** Target of the camera animation in flight, owned by the request that started it. */

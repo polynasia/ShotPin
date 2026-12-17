@@ -172,7 +172,9 @@ class MapViewModelTest {
         vm.centerOnMyLocation()
         runCurrent()
         assertNull(vm.draft.value)
-        assertEquals(here, (vm.camera.value as CameraRequest.MoveTo).target)
+        val move = vm.camera.value as CameraRequest.MoveTo
+        assertEquals(here, move.target)
+        assertEquals(CameraRequest.MAX_ZOOM, move.zoom)
     }
 
     @Test

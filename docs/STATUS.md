@@ -184,6 +184,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.17: app start and "My location" zoom in as far as the map allows.
 - 0.1.16: notes field beside the description (database schema 2), in sharing, export
   and backup.
 - 0.1.15: quick access "Pin spot here": app shortcut and Quick Settings tile open a small
