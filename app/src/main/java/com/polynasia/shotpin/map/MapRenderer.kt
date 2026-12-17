@@ -40,11 +40,6 @@ sealed interface CameraRequest {
 
     data class MoveTo(val target: GeoPoint, val zoom: Float, val animate: Boolean, override val id: Long) : CameraRequest
     data class ZoomBy(val delta: Float, override val id: Long) : CameraRequest
-
-    companion object {
-        /** Zoom for [MoveTo]: as close as the map provider allows; renderers clamp it. */
-        const val MAX_ZOOM = Float.MAX_VALUE
-    }
 }
 
 /** One-shot request to show a marker's label, e.g. after jumping to a spot from the list. */

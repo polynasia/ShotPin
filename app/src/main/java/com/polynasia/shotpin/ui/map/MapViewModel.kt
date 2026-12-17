@@ -137,10 +137,10 @@ class MapViewModel(
         centeredOnStart = true
         startJob = viewModelScope.launch {
             if (!hadSavedView) {
-                location.lastKnownLocation()?.let { moveTo(it, CameraRequest.MAX_ZOOM, animate = false) }
+                location.lastKnownLocation()?.let { moveTo(it, LOCATION_ZOOM, animate = false) }
             }
             val fresh = location.currentLocation() ?: return@launch
-            moveTo(fresh, CameraRequest.MAX_ZOOM, animate = true)
+            moveTo(fresh, LOCATION_ZOOM, animate = true)
         }
     }
 
@@ -157,7 +157,7 @@ class MapViewModel(
                 events.send(Event.NoLocation)
                 return@launch
             }
-            moveTo(current, CameraRequest.MAX_ZOOM, animate = true)
+            moveTo(current, LOCATION_ZOOM, animate = true)
         }
     }
 
@@ -229,6 +229,8 @@ class MapViewModel(
     }
 
     companion object {
+        /** App start and "My location": close enough to place a pin precisely. */
+        const val LOCATION_ZOOM = 19f
         const val FOCUS_ZOOM = 17f
 
         /** Germany as a whole, for the very first start without a known position. */

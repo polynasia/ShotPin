@@ -208,7 +208,7 @@ object GoogleMapRenderer : MapRenderer {
 }
 
 private const val MIN_ZOOM = 2f
-/** Google Maps' highest level for most places; CameraRequest.MAX_ZOOM ends up here. */
+/** Google Maps' highest level for most places. */
 private const val MAX_ZOOM = 21f
 
 /** Target of the camera animation in flight, owned by the request that started it. */

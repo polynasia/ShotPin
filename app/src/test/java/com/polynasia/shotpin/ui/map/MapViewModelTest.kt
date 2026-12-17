@@ -174,7 +174,7 @@ class MapViewModelTest {
         assertNull(vm.draft.value)
         val move = vm.camera.value as CameraRequest.MoveTo
         assertEquals(here, move.target)
-        assertEquals(CameraRequest.MAX_ZOOM, move.zoom)
+        assertEquals(MapViewModel.LOCATION_ZOOM, move.zoom)
     }
 
     @Test

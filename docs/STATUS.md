@@ -184,6 +184,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.18: app start and "My location" use zoom level 19.
 - 0.1.17: app start and "My location" zoom in as far as the map allows.
 - 0.1.16: notes field beside the description (database schema 2), in sharing, export
   and backup.

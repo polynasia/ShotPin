@@ -7,8 +7,8 @@ or later.
 Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## Map
-- [done] Starts at the last viewed area and then glides to the current location, zoomed in
-  as far as the map allows (once per app start). First start: last known device position, else an overview of Germany.
+- [done] Starts at the last viewed area and then glides to the current location at zoom
+  level 19 (once per app start). First start: last known device position, else an overview of Germany.
   Location permission is requested on first start.
 - [done] "Pin here" saves a spot at the current position immediately, then opens it for
   details; going back right away keeps it as it is. It needs precise location and the
@@ -17,7 +17,7 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] Long press picks a point (draggable ring in the accent color); the button then
   reads "Pin point" and saves that point (works without location permission). The chip
   "Selected point ✕", "My location" and saving drop the picked point.
-- [done] "My location" re-centers the map at maximum zoom; zoom +/- buttons; layer button cycles road map
+- [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
   label (first line of the description); tapping the label opens the spot.
