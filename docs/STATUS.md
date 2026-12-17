@@ -184,6 +184,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.21: category filter chips in two rows.
 - 0.1.20: launcher and shortcut icons in Neon coral 2.
 - 0.1.19: "All" filter chip fixed at the start of the chip row (map and list).
 - 0.1.18: app start and "My location" use zoom level 19.

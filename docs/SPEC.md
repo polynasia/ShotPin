@@ -61,9 +61,9 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] Tap shows the spot on the map (zoomed in, label open). Pencil icon or long press
   opens the spot.
 - [done] Filter by category: chips for each category plus "Uncategorized", several at
-  once; no selection shows all. An "All" chip stays fixed at the start of the row while
-  the category chips scroll. The same filter applies to the map and stays for the app
-  session.
+  once; no selection shows all. An "All" chip stays fixed at the start while the category
+  chips beside it sit in two rows (first half on top) that scroll sideways together. The
+  same filter applies to the map and stays for the app session.
 
 ## Sharing and export
 - [done] Share a single spot as description, notes (after a blank line) and Google Maps
