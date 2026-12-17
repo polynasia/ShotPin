@@ -100,8 +100,9 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   to it. Plus "System (wallpaper)" on Android 12+ (Material You colors, still dark).
   Applies at once; stored as `ui.accent` and included in Auto Backup.
 - [done] Settings show the app version ("Version <name> (<code>)") at the bottom.
-- [done] Launcher icon and splash are Coral; text cursor and selection handles stay
-  Tropical teal whatever accent is chosen.
+- [done] Launcher icon and splash: Neon coral 2 background with a white pin and a Neon
+  coral 2 ring; the "Pin spot here" shortcut icon is Neon coral 2 on dark. Text cursor
+  and selection handles stay Tropical teal whatever accent is chosen.
 - [done] Dark map style.
 - [open] Light mode (and a light map style): needs a light set of base colors and light
   variants of the 12 accents (all fail 4.5:1 as text on white).

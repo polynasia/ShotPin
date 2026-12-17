@@ -9,7 +9,7 @@
         android:fillColor="#FFFFFFFF"
         android:pathData="M54,28C44.06,28 36,36.06 36,46C36,59.5 54,80 54,80C54,80 72,59.5 72,46C72,36.06 63.94,28 54,28Z" />
     <path
-        android:fillColor="#FFFF7A5C"
+        android:fillColor="@color/icon_accent"
         android:pathData="M54,46m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
     <path
         android:fillColor="#FFFFFFFF"
