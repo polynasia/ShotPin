@@ -2,6 +2,7 @@ package com.polynasia.shotpin.export
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
@@ -14,11 +15,26 @@ class DocumentIo(private val context: Context) {
     suspend fun write(target: Uri, content: String): Boolean =
         write(target) { it.write(content.toByteArray(Charsets.UTF_8)) }
 
-    suspend fun write(target: Uri, block: suspend (OutputStream) -> Unit): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val stream = openTruncating(target) ?: return@withContext false
-            stream.use { block(it) }
-            true
+    /**
+     * [deleteOnFailure] removes the document when writing fails after it was opened (and
+     * truncated), so no half-written file remains under a valid-looking name. A failure to
+     * open leaves it alone: it may be an intact older file the user chose to overwrite.
+     */
+    suspend fun write(
+        target: Uri,
+        deleteOnFailure: Boolean = false,
+        block: suspend (OutputStream) -> Unit,
+    ): Boolean = withContext(Dispatchers.IO) {
+        var opened = false
+        val ok = try {
+            val stream = openTruncating(target)
+            if (stream == null) {
+                false
+            } else {
+                opened = true
+                stream.use { block(it) }
+                true
+            }
         } catch (_: IOException) {
             false
         } catch (_: SecurityException) {
@@ -29,7 +45,22 @@ class DocumentIo(private val context: Context) {
         } catch (_: UnsupportedOperationException) {
             false
         }
+        if (!ok && opened && deleteOnFailure) delete(target)
+        ok
     }
+
+    /**
+     * Best effort: some providers do not support deleting, and local providers throw
+     * IllegalStateException when the delete fails (e.g. the SD card was removed).
+     */
+    private fun delete(target: Uri): Boolean =
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, target)
+        } catch (_: FileNotFoundException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
 
     /**
      * Returns null when the document cannot be opened; errors thrown by [block] while

@@ -23,6 +23,10 @@
     <string name="msg_precise_location_denied">Precise location is off for ShotPin. Turn it on in the app settings.</string>
     <string name="action_turn_on">Turn on</string>
     <string name="action_allow">Allow</string>
+    <string name="notification_channel_backup">Backup and restore</string>
+    <string name="notification_backing_up">Backing up spots and photos</string>
+    <string name="notification_restoring">Restoring spots and photos</string>
+    <string name="notification_photo_progress">Photos: %1$d / %2$d</string>
     <string name="msg_location_permission">Location permission is needed to pin spots at your position.</string>
     <string name="action_grant_permission">Grant</string>
     <string name="msg_no_maps_key">No Maps API key configured. The map stays empty; see README.</string>

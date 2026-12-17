@@ -34,7 +34,12 @@ data class RestoreResult(val spotsAdded: Int, val spotsSkipped: Int, val photosA
  */
 class BackupManager(private val database: ShotPinDatabase, private val photoStore: PhotoStore) {
 
-    suspend fun writeBackup(output: OutputStream, now: Long = System.currentTimeMillis()) {
+    /** [onProgress] gets (photos written, photos total) for the progress notification. */
+    suspend fun writeBackup(
+        output: OutputStream,
+        now: Long = System.currentTimeMillis(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ) {
         val (categories, spots, photos) = database.withTransaction {
             Triple(database.categoryDao().getAll(), database.spotDao().getAll(), database.photoDao().getAll())
         }
@@ -45,18 +50,24 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                 zip.closeEntry()
                 // JPEGs are compressed already; storing them saves time without growing the file.
                 zip.setLevel(Deflater.NO_COMPRESSION)
-                photos.forEach { photo ->
+                onProgress(0, photos.size)
+                photos.forEachIndexed { index, photo ->
                     val file = photoStore.file(photo.fileName)
-                    if (!file.isFile) return@forEach // deleted meanwhile
+                    if (!file.isFile) return@forEachIndexed // deleted meanwhile
                     zip.putNextEntry(ZipEntry(PHOTO_PREFIX + photo.fileName))
                     file.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
+                    onProgress(index + 1, photos.size)
                 }
             }
         }
     }
 
-    suspend fun restore(input: InputStream): RestoreResult = withContext(Dispatchers.IO) {
+    /** [onProgress] gets (photo entries read, photos in the backup) for the notification. */
+    suspend fun restore(
+        input: InputStream,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): RestoreResult = withContext(Dispatchers.IO) {
         // Leftovers of a restore killed mid-photo; only one restore runs at a time.
         photoStore.directory.listFiles { file -> file.name.endsWith(".part") }?.forEach { it.delete() }
         ZipInputStream(input.buffered()).use { zip ->
@@ -67,8 +78,14 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
             val merge = database.withTransaction { mergeRecords(manifest) }
 
             var photosAdded = 0
+            var photosRead = 0
+            val photosTotal = merge.photoTargets.size
+            onProgress(0, photosTotal)
             try {
                 generateSequence { zip.nextEntry }.forEach { entry ->
+                    if (entry.name.startsWith(PHOTO_PREFIX) && !entry.isDirectory && photosRead < photosTotal) {
+                        onProgress(++photosRead, photosTotal)
+                    }
                     val name = entry.name.removePrefix(PHOTO_PREFIX)
                     val target = merge.photoTargets[name]
                     if (entry.isDirectory || !entry.name.startsWith(PHOTO_PREFIX) || target == null) return@forEach

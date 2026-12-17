@@ -1,5 +1,8 @@
 package com.polynasia.shotpin.ui.list
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,11 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,6 +95,32 @@ fun SpotListScreen(
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.restore(uri)
+    }
+    val openBackupPicker = { backupLauncher.launch(datedFileName("ShotPin-backup", "zip")) }
+    val openRestorePicker = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
+
+    // Android 13+: without this permission the progress notification of a backup or restore
+    // stays hidden (the work runs either way). Asked when it is first needed; the file
+    // dialog follows whatever the answer.
+    val context = LocalContext.current
+    var pendingPicker by rememberSaveable { mutableStateOf<String?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        when (pendingPicker) {
+            PICKER_BACKUP -> openBackupPicker()
+            PICKER_RESTORE -> openRestorePicker()
+        }
+        pendingPicker = null
+    }
+    val withNotificationPermission = { picker: String, open: () -> Unit ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingPicker = picker
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            open()
+        }
     }
 
     Scaffold(
@@ -135,7 +166,7 @@ fun SpotListScreen(
                                 text = { Text(stringResource(R.string.action_backup)) },
                                 onClick = {
                                     exportMenu = false
-                                    backupLauncher.launch(datedFileName("ShotPin-backup", "zip"))
+                                    withNotificationPermission(PICKER_BACKUP, openBackupPicker)
                                 },
                             )
                             DropdownMenuItem(
@@ -143,7 +174,7 @@ fun SpotListScreen(
                                 text = { Text(stringResource(R.string.action_restore)) },
                                 onClick = {
                                     exportMenu = false
-                                    restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                                    withNotificationPermission(PICKER_RESTORE, openRestorePicker)
                                 },
                             )
                         }
@@ -229,3 +260,6 @@ private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onO
         }
     }
 }
+
+private const val PICKER_BACKUP = "backup"
+private const val PICKER_RESTORE = "restore"

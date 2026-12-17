@@ -126,7 +126,17 @@ Build, lint and unit tests in one run (repo root):
 - `export/`: `SpotExporter` (KML/CSV text, locale-independent numbers, XML escaping),
   `DocumentIo` (reads/writes SAF URIs; "wt" with "w" fallback; returns false/null instead
   of throwing provider errors). Export, backup and restore run in `appScope` from
-  `SpotListViewModel`; `AppContainer.backupRunning` blocks parallel backup/restore.
+  `SpotListViewModel`; `AppContainer.backupProgress` (non-null while running) blocks
+  parallel backup/restore. A backup that fails after its document was opened deletes it
+  (`DocumentIo.write(deleteOnFailure)`); a failed open leaves an existing file alone.
+- `service/BackupService.kt`: foreground service (type `dataSync`) started for each
+  backup/restore. Without it Android freezes or kills the cached process once the user
+  leaves the app, leaving a truncated ZIP. The work stays in `appScope`; the service only
+  shows `backupProgress` as a notification (photos done/total) and stops when it turns
+  null. It calls `startForeground` before checking that state, so a job that finished
+  before the service started cannot cause the "did not call startForeground" crash.
+  POST_NOTIFICATIONS is requested on Android 13+ before the backup/restore file dialog;
+  without it the service still runs, only the notification is hidden.
 - `data/backup/BackupManager.kt`: backup format v1 (`backup.json` must be the first ZIP
   entry, then `photos/<name>`; photos stored uncompressed). Restore streams the ZIP:
   merges records in one transaction, then writes photos via `.part` + rename. Photo
@@ -145,16 +155,18 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.13: 81 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+Last updated in 0.1.14: 82 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-10 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
+11 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
 7 `DescriptionTextTest`, 7 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.14: backup and restore run under a foreground service with a progress
+  notification; a failed backup deletes its partial file.
 - 0.1.13: review fixes: "Pin here" needs precise location and the location switch, photo
   viewer survives rotation, snackbars no longer delay navigation, camera double tap,
   failed imports reported app-wide, photos in Android 10/11 device transfer.

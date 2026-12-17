@@ -65,6 +65,25 @@ class BackupManagerTest {
     }
 
     @Test
+    fun backupAndRestoreReportPhotoProgress() = runTest {
+        val db = newDatabase()
+        val repo = SpotRepository(db, store)
+        val spot = repo.createSpot(GeoPoint(1.0, 2.0), "Two photos", null, now = 1_000)
+        repo.importPhotos(spot, listOf(image(byteArrayOf(1, 2, 3)), image(byteArrayOf(4, 5))))
+        val written = mutableListOf<Pair<Int, Int>>()
+        val backup = ByteArrayOutputStream()
+            .also { out -> BackupManager(db, store).writeBackup(out) { done, total -> written += done to total } }
+            .toByteArray()
+        clearPhotos()
+        val read = mutableListOf<Pair<Int, Int>>()
+
+        BackupManager(newDatabase(), store).restore(ByteArrayInputStream(backup)) { done, total -> read += done to total }
+
+        assertEquals(listOf(0 to 2, 1 to 2, 2 to 2), written)
+        assertEquals(listOf(0 to 2, 1 to 2, 2 to 2), read)
+    }
+
+    @Test
     fun roundTripRestoresSpotsCategoriesAndPhotos() = runTest {
         val backup = sourceBackup()
         clearPhotos() // a fresh install: no photos, default categories only

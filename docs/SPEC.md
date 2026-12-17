@@ -73,6 +73,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   present, photos already there are skipped, missing photo files of present spots are
   written (the state after a cloud Auto Backup restore). Restoring twice changes nothing;
   an interrupted restore is completed by running it again.
+- [done] Backup and restore keep running when the user leaves the app (foreground service
+  with a progress notification); a failed backup leaves no partial file behind.
 
 ## Appearance
 - [done] Dark only. Fixed base colors (background #121417, surfaces #1C1F24, cards

@@ -10,6 +10,7 @@ import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.backup.BackupFormatException
 import com.polynasia.shotpin.data.backup.BackupManager
+import com.polynasia.shotpin.data.backup.BackupProgress
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.export.ExportFormat
 import com.polynasia.shotpin.export.ExportSpot
@@ -23,7 +24,6 @@ import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -48,12 +48,15 @@ class SpotListViewModel(
     private val backupManager: BackupManager,
     private val saveScope: CoroutineScope,
     /** App-wide, so a backup still running after the screen was left blocks a second one. */
-    private val backupRunning: MutableStateFlow<Boolean>,
+    private val backupProgress: MutableStateFlow<BackupProgress?>,
     /** App-wide, so results still reach the user after the list screen was left. */
     private val results: SendChannel<BackgroundResult>,
+    /** Starts the foreground service that keeps the process alive during the work. */
+    private val keepAlive: () -> Unit,
 ) : ViewModel() {
     /** True while a backup or restore runs; menu entries are disabled meanwhile. */
-    val busy: StateFlow<Boolean> = backupRunning.asStateFlow()
+    val busy: StateFlow<Boolean> = backupProgress.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, backupProgress.value != null)
 
     val categories: StateFlow<List<CategoryEntity>> =
         repository.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -111,14 +114,15 @@ class SpotListViewModel(
     }
 
     /** Writes all spots, categories and photos (ignores the filter). */
-    fun backup(target: Uri) = runExclusive {
-        val ok = documentIo.write(target) { backupManager.writeBackup(it) }
+    fun backup(target: Uri) = runExclusive(BackupProgress.Kind.BACKUP) { onProgress ->
+        // A half-written ZIP would look like a valid backup in the folder.
+        val ok = documentIo.write(target, deleteOnFailure = true) { backupManager.writeBackup(it, onProgress = onProgress) }
         results.send(if (ok) BackgroundResult.BackupWritten else BackgroundResult.BackupFailed)
     }
 
-    fun restore(source: Uri) = runExclusive {
+    fun restore(source: Uri) = runExclusive(BackupProgress.Kind.RESTORE) { onProgress ->
         val event = try {
-            documentIo.read(source) { backupManager.restore(it) }?.let { BackgroundResult.Restored(it) } ?: BackgroundResult.RestoreFailed
+            documentIo.read(source) { backupManager.restore(it, onProgress) }?.let { BackgroundResult.Restored(it) } ?: BackgroundResult.RestoreFailed
         } catch (_: BackupFormatException) {
             BackgroundResult.RestoreNotABackup
         } catch (_: ZipException) {
@@ -129,14 +133,21 @@ class SpotListViewModel(
         results.send(event)
     }
 
-    /** Runs in [saveScope]: a backup or restore must not stop when the screen is left. */
-    private fun runExclusive(block: suspend () -> Unit) {
-        if (!backupRunning.compareAndSet(expect = false, update = true)) return
+    /**
+     * Runs in [saveScope]: a backup or restore must not stop when the screen is left, and
+     * [keepAlive] keeps Android from freezing or killing the process meanwhile.
+     */
+    private fun runExclusive(
+        kind: BackupProgress.Kind,
+        block: suspend (onProgress: (Int, Int) -> Unit) -> Unit,
+    ) {
+        if (!backupProgress.compareAndSet(expect = null, update = BackupProgress(kind))) return
+        keepAlive()
         saveScope.launch {
             try {
-                block()
+                block { done, total -> backupProgress.value = BackupProgress(kind, done, total) }
             } finally {
-                backupRunning.value = false
+                backupProgress.value = null
             }
         }
     }
@@ -155,8 +166,9 @@ class SpotListViewModel(
                     container.documentIo,
                     container.backupManager,
                     container.appScope,
-                    container.backupRunning,
+                    container.backupProgress,
                     container.backgroundResults,
+                    container::startBackupService,
                 )
             }
         }
