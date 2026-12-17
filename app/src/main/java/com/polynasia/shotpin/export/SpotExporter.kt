@@ -12,6 +12,7 @@ data class ExportSpot(
     val latitude: Double,
     val longitude: Double,
     val createdAt: Long,
+    val notes: String = "",
 )
 
 enum class ExportFormat(val mimeType: String, val extension: String) {
@@ -49,7 +50,7 @@ class SpotExporter(
             members.forEach { spot ->
                 append("    <Placemark>\n")
                 append("      <name>").append(xml(name(spot))).append("</name>\n")
-                append("      <description>").append(xml(spot.description.trim())).append("</description>\n")
+                append("      <description>").append(xml(fullText(spot))).append("</description>\n")
                 append("      <TimeStamp><when>").append(isoTime(spot.createdAt)).append("</when></TimeStamp>\n")
                 append("      <styleUrl>#cat").append(index).append("</styleUrl>\n")
                 append("      <Point><coordinates>")
@@ -63,12 +64,13 @@ class SpotExporter(
     }
 
     fun toCsv(spots: List<ExportSpot>): String = buildString {
-        append("Name,Description,Category,Latitude,Longitude,Created\r\n")
+        append("Name,Description,Notes,Category,Latitude,Longitude,Created\r\n")
         spots.forEach { spot ->
             append(
                 listOf(
                     name(spot),
                     spot.description.trim(),
+                    spot.notes.trim(),
                     spot.categoryName ?: uncategorizedName,
                     number(spot.latitude),
                     number(spot.longitude),
@@ -77,6 +79,10 @@ class SpotExporter(
             ).append("\r\n")
         }
     }
+
+    /** KML has one text field: the description, then the notes after a blank line. */
+    private fun fullText(spot: ExportSpot): String =
+        listOf(spot.description.trim(), spot.notes.trim()).filter { it.isNotEmpty() }.joinToString("\n\n")
 
     /** First line of the description, shortened; the creation time when there is none. */
     fun name(spot: ExportSpot): String {

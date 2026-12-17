@@ -78,7 +78,11 @@ Build, lint and unit tests in one run (repo root):
   `location/LocationSource` is the interface the ViewModel uses (faked in tests).
   `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
-  database with default-category seeding. `data/SpotRepository.kt` on top.
+  database with default-category seeding. `data/SpotRepository.kt` on top. Schema
+  version 2 (`spots.notes` added by `AutoMigration(1, 2)`). Every schema change needs a
+  migration and a commit of the exported `app/schemas/.../<n>.json`; `MigrationTest`
+  builds a database from an old exported schema and opens it with the current Room setup.
+  Never use destructive migration: the phone's database holds the only copy of the spots.
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
   the last known location. `location/PinHere.kt`: the shared "pin here" rules (permission,
   location switch, precise, recent fix) used by the map and the quick access window.
@@ -150,7 +154,9 @@ Build, lint and unit tests in one run (repo root):
   POST_NOTIFICATIONS is requested on Android 13+ before the backup/restore file dialog;
   without it the service still runs, only the notification is hidden.
 - `data/backup/BackupManager.kt`: backup format v1 (`backup.json` must be the first ZIP
-  entry, then `photos/<name>`; photos stored uncompressed). Restore streams the ZIP:
+  entry, then `photos/<name>`; photos stored uncompressed). Spot `notes` is optional and
+  read with a default: the version stays 1, so older app versions still restore new
+  backups (without notes). Restore streams the ZIP:
   merges records in one transaction, then writes photos via `.part` + rename. Photo
   names from the ZIP must match `SAFE_NAME` (no paths). A `ZipException` after the
   manifest becomes an `IOException` ("Restore failed", records already merged), before
@@ -167,16 +173,19 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.15: 86 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+Last updated in 0.1.16: 90 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-11 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
-7 `DescriptionTextTest`, 7 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`), all green.
+12 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
+7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 1 `MigrationTest`),
+all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.16: notes field beside the description (database schema 2), in sharing, export
+  and backup.
 - 0.1.15: quick access "Pin spot here": app shortcut and Quick Settings tile open a small
   window that saves at the current position.
 - 0.1.14: backup and restore run under a foreground service with a progress

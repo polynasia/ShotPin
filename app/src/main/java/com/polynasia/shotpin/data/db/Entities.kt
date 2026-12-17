@@ -1,5 +1,6 @@
 package com.polynasia.shotpin.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -30,6 +31,8 @@ data class SpotEntity(
     val latitude: Double,
     val longitude: Double,
     val description: String = "",
+    /** Free text beside the description; not used as the map label. Added in schema 2. */
+    @ColumnInfo(defaultValue = "") val notes: String = "",
     val categoryId: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,

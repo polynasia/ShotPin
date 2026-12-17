@@ -60,9 +60,10 @@ class SpotRepository(private val database: ShotPinDatabase, val photoStore: Phot
     suspend fun updateDetails(
         id: Long,
         description: String,
+        notes: String,
         categoryId: Long?,
         now: Long = System.currentTimeMillis(),
-    ) = spotDao.updateDetails(id, description.trim(), categoryId, now)
+    ) = spotDao.updateDetails(id, description.trim(), notes.trim(), categoryId, now)
 
     /**
      * Deletes the spot, its photo records (cascade) and then its photo files. List and delete

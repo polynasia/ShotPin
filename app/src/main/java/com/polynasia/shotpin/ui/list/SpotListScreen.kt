@@ -244,7 +244,7 @@ private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onO
                         IconButton(onClick = { onOpenSpot(item.id) }) {
                             Icon(Icons.Filled.Edit, editLabel)
                         }
-                        IconButton(onClick = { shareSpot(context, item.position, item.description, chooserTitle) }) {
+                        IconButton(onClick = { shareSpot(context, item.position, item.description, item.notes, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
                     }

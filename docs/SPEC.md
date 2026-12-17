@@ -36,10 +36,13 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   "Allow", "Turn on" or "Try again".
 
 ## Spot
-- [done] Fields: position, description, category (optional), created/updated time.
-- [done] Edit screen: description by text or by voice (Android `SpeechRecognizer`,
-  German, on-device if the device supports it; dictated text goes in at the cursor, or at
-  the end when the field is not focused; the cursor ends after it); category;
+- [done] Fields: position, description, notes, category (optional), created/updated time.
+  The first line of the description is the spot's title (map label, list); notes are
+  free text that is not shown there.
+- [done] Edit screen: description and notes, each by text or by voice with its own mic
+  (Android `SpeechRecognizer`, German, on-device if the device supports it; dictated text
+  goes into that field at the cursor, or at the end when the field is not focused; the
+  cursor ends after it); category;
   delete with confirmation. Changes save automatically (text after a short typing
   pause, everything else at once; leaving the screen saves pending text).
 - [done] Photos per spot: take with the camera or pick several from the gallery (photo
@@ -62,14 +65,15 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   app session.
 
 ## Sharing and export
-- [done] Share a single spot as description plus Google Maps link (list row, editor).
+- [done] Share a single spot as description, notes (after a blank line) and Google Maps
+  link (list row, editor).
 - [done] Open a single spot via `geo:` intent in a map app (editor).
 - [done] Export the spots the current filter shows (list menu), saved through the system
   file dialog (e.g. to Google Drive):
   - KML: one folder and one icon color per category, name = first line of the description
-    (or creation time), description, time stamp. For Google My Maps (Import into a layer)
+    (or creation time), description with the notes after a blank line, time stamp. For Google My Maps (Import into a layer)
     and Google Earth.
-  - CSV (UTF-8, comma): Name, Description, Category, Latitude, Longitude, Created. In
+  - CSV (UTF-8, comma): Name, Description, Notes, Category, Latitude, Longitude, Created. In
     My Maps, import into a layer and use "Style by: Category" for category colors; also
     for Google Sheets. German Excel needs Data > From Text/CSV (it expects semicolons).
   - My Maps imports at most 2,000 rows per file.

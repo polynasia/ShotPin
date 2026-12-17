@@ -158,6 +158,34 @@ class BackupManagerTest {
     }
 
     @Test
+    fun notesRoundTripAndBackupsWithoutNotesStillRestore() = runTest {
+        val source = newDatabase()
+        val repo = SpotRepository(source, store)
+        val id = repo.createSpot(GeoPoint(1.0, 2.0), "Mill", null, now = 1_000)
+        repo.updateDetails(id, "Mill", "Park behind the barn", null, now = 2_000)
+        val target = newDatabase()
+        BackupManager(target, store).restore(ByteArrayInputStream(backupOf(source)))
+        assertEquals("Park behind the barn", target.spotDao().getAll().single().notes)
+
+        // A backup written before notes existed (format version 1 without "notes").
+        val old = JSONObject()
+            .put("format", BackupManager.FORMAT).put("version", 1).put("categories", JSONArray())
+            .put(
+                "spots",
+                JSONArray().put(
+                    JSONObject().put("latitude", 3.0).put("longitude", 4.0).put("description", "Old")
+                        .put("categoryId", JSONObject.NULL).put("createdAt", 5).put("updatedAt", 5)
+                        .put("photos", JSONArray()),
+                ),
+            )
+        val oldTarget = newDatabase()
+        BackupManager(oldTarget, store).restore(ByteArrayInputStream(zip(BackupManager.MANIFEST to old.toString().toByteArray())))
+        val restored = oldTarget.spotDao().getAll().single()
+        assertEquals("Old", restored.description)
+        assertEquals("", restored.notes)
+    }
+
+    @Test
     fun damagedPhotoEntryIsReportedAsIoErrorAfterMerge() = runTest {
         val manifest = JSONObject()
             .put("format", BackupManager.FORMAT).put("version", 1).put("categories", JSONArray())

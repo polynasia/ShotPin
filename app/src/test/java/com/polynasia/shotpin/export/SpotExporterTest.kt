@@ -63,12 +63,26 @@ class SpotExporterTest {
     @Test
     fun csvQuotesFieldsAndUsesDotDecimals() {
         val lines = exporter.toCsv(listOf(bug, unnamed)).split("\r\n")
-        assertEquals("Name,Description,Category,Latitude,Longitude,Created", lines[0])
+        assertEquals("Name,Description,Notes,Category,Latitude,Longitude,Created", lines[0])
         assertEquals(
-            "\"Beetle, \"\"green\"\"\",\"Beetle, \"\"green\"\"\",Macro,47.500000,11.100000,2026-12-16T13:30:00Z",
+            "\"Beetle, \"\"green\"\"\",\"Beetle, \"\"green\"\"\",,Macro,47.500000,11.100000,2026-12-16T13:30:00Z",
             lines[1],
         )
-        assertEquals("Spot 2026-12-16 14:30,,Uncategorized,-33.856800,151.215300,2026-12-16T13:30:00Z", lines[2])
+        assertEquals("Spot 2026-12-16 14:30,,,Uncategorized,-33.856800,151.215300,2026-12-16T13:30:00Z", lines[2])
+    }
+
+    @Test
+    fun notesFollowTheDescriptionInKmlAndHaveTheirOwnCsvColumn() {
+        val withNotes = bridge.copy(notes = "  Park at the mill  ")
+        val kml = exporter.toKml(listOf(withNotes), "ShotPin")
+        assertTrue(
+            kml.contains("<description>Old bridge &amp; river &lt;dusk&gt;\nbest in winter\n\nPark at the mill</description>"),
+        )
+        val row = exporter.toCsv(listOf(withNotes)).split("\r\n")[1]
+        assertTrue(row.contains(",\"Old bridge & river <dusk>\nbest in winter\",Park at the mill,Landscape,"))
+
+        val notesOnly = unnamed.copy(notes = "Only notes")
+        assertTrue(exporter.toKml(listOf(notesOnly), "ShotPin").contains("<description>Only notes</description>"))
     }
 
     @Test

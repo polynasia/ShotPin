@@ -104,6 +104,30 @@ class SpotEditorViewModelTest {
     }
 
     @Test
+    fun notesAreSavedBesideTheDescription() = runTest(dispatcher) {
+        val id = repository.createSpot(GeoPoint(1.0, 2.0), "Waterfall")
+        val editor = editorFor(id)
+        loaded(editor)
+
+        editor.onNotesChange("Park at the mill ")
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals("Park at the mill", awaitSpot(id) { it?.notes == "Park at the mill" }?.notes)
+
+        editor.onNotesCommitted("Park at the mill, best at sunrise")
+        // The first save releases its lock only when the test dispatcher runs it on.
+        repeat(500) {
+            runCurrent()
+            val spot = runBlocking { db.spotDao().getById(id) }
+            if (spot?.notes == "Park at the mill, best at sunrise") {
+                return@runTest assertEquals("Waterfall", spot.description)
+            }
+            Thread.sleep(10)
+        }
+        throw AssertionError("committed notes never stored")
+    }
+
+    @Test
     fun flushSavesPendingTextImmediately() = runTest(dispatcher) {
         val id = repository.createSpot(GeoPoint(1.0, 2.0))
         val editor = editorFor(id)

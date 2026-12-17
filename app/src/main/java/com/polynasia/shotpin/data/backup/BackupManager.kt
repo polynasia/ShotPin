@@ -139,6 +139,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                         latitude = spot.latitude,
                         longitude = spot.longitude,
                         description = spot.description,
+                        notes = spot.notes,
                         categoryId = spot.categoryId?.let(categoryIds::get),
                         createdAt = spot.createdAt,
                         updatedAt = spot.updatedAt,
@@ -189,6 +190,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
         val latitude: Double,
         val longitude: Double,
         val description: String,
+        val notes: String,
         val categoryId: Long?,
         val createdAt: Long,
         val updatedAt: Long,
@@ -222,6 +224,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                             .put("latitude", spot.latitude)
                             .put("longitude", spot.longitude)
                             .put("description", spot.description)
+                            .put("notes", spot.notes)
                             .put("categoryId", spot.categoryId ?: JSONObject.NULL)
                             .put("createdAt", spot.createdAt)
                             .put("updatedAt", spot.updatedAt)
@@ -250,6 +253,9 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                 latitude = spot.getDouble("latitude"),
                 longitude = spot.getDouble("longitude"),
                 description = spot.getString("description"),
+                // Optional: backups from before notes existed have none. The format version
+                // stays 1 so older app versions still restore new backups (without notes).
+                notes = spot.optString("notes", ""),
                 categoryId = if (spot.isNull("categoryId")) null else spot.getLong("categoryId"),
                 createdAt = spot.getLong("createdAt"),
                 updatedAt = spot.getLong("updatedAt"),

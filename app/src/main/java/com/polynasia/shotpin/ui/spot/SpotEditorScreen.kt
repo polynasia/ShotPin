@@ -128,27 +128,39 @@ fun SpotEditorScreen(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS),
     ) { uris -> viewModel.importPhotos(uris) }
 
-    // The field owns text and cursor; the ViewModel gets every text change for saving.
+    // The fields own text and cursor; the ViewModel gets every text change for saving.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var notesField by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var fieldInitialized by rememberSaveable { mutableStateOf(false) }
     var fieldFocused by remember { mutableStateOf(false) }
+    var notesFocused by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded) {
         if (state.loaded && !fieldInitialized) {
             field = TextFieldValue(state.description, TextRange(state.description.length))
+            notesField = TextFieldValue(state.notes, TextRange(state.notes.length))
             fieldInitialized = true
         }
     }
+    // Each field has its own mic; the result goes to the field whose mic started it.
+    var dictateIntoNotes by rememberSaveable { mutableStateOf(false) }
     val speech = rememberSpeechInput(
         onResult = { dictated ->
+            val target = if (dictateIntoNotes) notesField else field
             val insertion = DescriptionText.insert(
-                current = field.text,
-                selectionStart = field.selection.start,
-                selectionEnd = field.selection.end,
+                current = target.text,
+                selectionStart = target.selection.start,
+                selectionEnd = target.selection.end,
                 dictated = dictated,
-                atCursor = fieldFocused,
+                atCursor = if (dictateIntoNotes) notesFocused else fieldFocused,
             )
-            field = TextFieldValue(insertion.text, TextRange(insertion.cursor))
-            viewModel.onDescriptionCommitted(insertion.text)
+            val updated = TextFieldValue(insertion.text, TextRange(insertion.cursor))
+            if (dictateIntoNotes) {
+                notesField = updated
+                viewModel.onNotesCommitted(insertion.text)
+            } else {
+                field = updated
+                viewModel.onDescriptionCommitted(insertion.text)
+            }
         },
         onError = { noMatch -> scope.launch { snackbar.showSnackbar(if (noMatch) noSpeechText else voiceErrorText) } },
     )
@@ -203,7 +215,7 @@ fun SpotEditorScreen(
                         }) {
                             Icon(Icons.Filled.Map, stringResource(R.string.action_open_in_maps))
                         }
-                        IconButton(onClick = { shareSpot(context, position, state.description, chooserTitle) }) {
+                        IconButton(onClick = { shareSpot(context, position, state.description, state.notes, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
                     }
@@ -237,39 +249,44 @@ fun SpotEditorScreen(
                 )
             }
 
-            OutlinedTextField(
+            val toggleDictation = { intoNotes: Boolean ->
+                when {
+                    speech.listening -> speech.stop()
+                    else -> {
+                        dictateIntoNotes = intoNotes
+                        if (hasMicPermission(context)) {
+                            speech.start()
+                        } else {
+                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                }
+            }
+            DictationTextField(
                 value = field,
                 onValueChange = { value ->
                     val textChanged = value.text != field.text
                     field = value
                     if (textChanged) viewModel.onDescriptionChange(value.text)
                 },
-                label = { Text(stringResource(R.string.label_description)) },
-                colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused },
-                trailingIcon = {
-                    if (speech.available) {
-                        IconButton(onClick = {
-                            when {
-                                speech.listening -> speech.stop()
-                                hasMicPermission(context) -> speech.start()
-                                else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }) {
-                            if (speech.listening) {
-                                Icon(Icons.Filled.Stop, stringResource(R.string.action_stop_dictation))
-                            } else {
-                                Icon(Icons.Filled.Mic, stringResource(R.string.action_dictate))
-                            }
-                        }
-                    }
+                label = stringResource(R.string.label_description),
+                onFocusChange = { fieldFocused = it },
+                dictationAvailable = speech.available,
+                listening = speech.listening && !dictateIntoNotes,
+                onDictate = { toggleDictation(false) },
+            )
+            DictationTextField(
+                value = notesField,
+                onValueChange = { value ->
+                    val textChanged = value.text != notesField.text
+                    notesField = value
+                    if (textChanged) viewModel.onNotesChange(value.text)
                 },
-                supportingText = if (speech.listening) {
-                    { Text(stringResource(R.string.msg_listening)) }
-                } else {
-                    null
-                },
+                label = stringResource(R.string.label_notes),
+                onFocusChange = { notesFocused = it },
+                dictationAvailable = speech.available,
+                listening = speech.listening && dictateIntoNotes,
+                onDictate = { toggleDictation(true) },
             )
 
             Text(stringResource(R.string.label_category), style = MaterialTheme.typography.titleSmall)
@@ -402,12 +419,50 @@ private fun openInMapApp(context: Context, position: GeoPoint, label: String): B
         false
     }
 
-fun shareSpot(context: Context, position: GeoPoint, description: String, chooserTitle: String) {
-    val text = listOf(description.trim(), MapsLinks.googleMapsUrl(position)).filter { it.isNotEmpty() }
+fun shareSpot(context: Context, position: GeoPoint, description: String, notes: String, chooserTitle: String) {
+    val details = listOf(description.trim(), notes.trim()).filter { it.isNotEmpty() }.joinToString("\n\n")
+    val text = listOf(details, MapsLinks.googleMapsUrl(position)).filter { it.isNotEmpty() }
         .joinToString("\n")
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(send, chooserTitle))
+}
+
+/** Multi-line text field with a mic button; [listening] marks the field being dictated into. */
+@Composable
+private fun DictationTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    label: String,
+    onFocusChange: (Boolean) -> Unit,
+    dictationAvailable: Boolean,
+    listening: Boolean,
+    onDictate: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+        trailingIcon = {
+            if (dictationAvailable) {
+                IconButton(onClick = onDictate) {
+                    if (listening) {
+                        Icon(Icons.Filled.Stop, stringResource(R.string.action_stop_dictation))
+                    } else {
+                        Icon(Icons.Filled.Mic, stringResource(R.string.action_dictate))
+                    }
+                }
+            }
+        },
+        supportingText = if (listening) {
+            { Text(stringResource(R.string.msg_listening)) }
+        } else {
+            null
+        },
+    )
 }

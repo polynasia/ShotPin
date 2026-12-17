@@ -1,15 +1,25 @@
 package com.polynasia.shotpin.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+/**
+ * Schema changes need a migration: the database on the phone holds the user's spots. Plain
+ * column additions use AutoMigration (checked against the exported schemas in
+ * app/schemas, which must be committed); never fall back to destructive migration.
+ */
 @Database(
     entities = [SpotEntity::class, CategoryEntity::class, PhotoEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // 1 -> 2: spots.notes
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class ShotPinDatabase : RoomDatabase() {
     abstract fun spotDao(): SpotDao

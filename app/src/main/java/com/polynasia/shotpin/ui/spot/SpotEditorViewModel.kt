@@ -38,11 +38,12 @@ data class SpotEditorState(
     val position: GeoPoint? = null,
     val createdAt: Long = 0,
     val description: String = "",
+    val notes: String = "",
     val categoryId: Long? = null,
 )
 
 /**
- * Edits one spot. Changes are saved automatically: the description after a short
+ * Edits one spot. Changes are saved automatically: description and notes after a short
  * pause in typing, everything else immediately. [saveScope] outlives the screen so a
  * pending save still lands when the user leaves right after typing.
  */
@@ -86,6 +87,7 @@ class SpotEditorViewModel(
                     position = GeoPoint(spot.latitude, spot.longitude),
                     createdAt = spot.createdAt,
                     description = spot.description,
+                    notes = spot.notes,
                     categoryId = spot.categoryId,
                 )
             }
@@ -105,13 +107,26 @@ class SpotEditorViewModel(
         saveNow()
     }
 
+    fun onNotesChange(text: String) {
+        if (!_state.value.loaded) return
+        _state.update { it.copy(notes = text) }
+        scheduleSave()
+    }
+
+    /** New notes at once (e.g. after dictation); saved immediately. */
+    fun onNotesCommitted(text: String) {
+        if (!_state.value.loaded) return
+        _state.update { it.copy(notes = text) }
+        saveNow()
+    }
+
     fun onCategorySelected(categoryId: Long?) {
         if (!_state.value.loaded) return
         _state.update { it.copy(categoryId = categoryId) }
         saveNow()
     }
 
-    /** Called when the screen goes away; writes a pending description change at once. */
+    /** Called when the screen goes away; writes a pending text change at once. */
     fun flush() {
         if (pendingSave?.isActive == true) saveNow()
     }
@@ -176,7 +191,7 @@ class SpotEditorViewModel(
             // one, and re-check for a delete that started while waiting.
             val snapshot = _state.value
             if (deleted || snapshot.missing) return
-            repository.updateDetails(spotId, snapshot.description, snapshot.categoryId)
+            repository.updateDetails(spotId, snapshot.description, snapshot.notes, snapshot.categoryId)
         }
     }
 

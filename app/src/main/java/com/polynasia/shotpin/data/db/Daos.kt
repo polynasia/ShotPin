@@ -25,8 +25,11 @@ interface SpotDao {
     @Query("SELECT * FROM spots WHERE id = :id")
     fun observeById(id: Long): Flow<SpotEntity?>
 
-    @Query("UPDATE spots SET description = :description, categoryId = :categoryId, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun updateDetails(id: Long, description: String, categoryId: Long?, updatedAt: Long)
+    @Query(
+        "UPDATE spots SET description = :description, notes = :notes, categoryId = :categoryId, " +
+            "updatedAt = :updatedAt WHERE id = :id",
+    )
+    suspend fun updateDetails(id: Long, description: String, notes: String, categoryId: Long?, updatedAt: Long)
 
     @Query("DELETE FROM spots WHERE id = :id")
     suspend fun deleteById(id: Long)
