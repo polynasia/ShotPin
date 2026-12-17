@@ -24,8 +24,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,7 +65,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -86,6 +91,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.polynasia.shotpin.R
+import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.ui.theme.FixedCursorColor
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
@@ -353,10 +359,16 @@ fun SpotEditorScreen(
 
     viewedPhoto?.let { photo ->
         PhotoViewer(
-            model = viewModel.photoFile(photo),
-            onDelete = {
-                viewedPhotoId = null
-                viewModel.deletePhoto(photo)
+            photos = photos,
+            startIndex = photos.indexOf(photo),
+            model = viewModel::photoFile,
+            // Remembered by id so rotating keeps the photo that is shown, not the first one.
+            onPhotoShown = { viewedPhotoId = it.id },
+            onDelete = { deleted ->
+                // Stay in the viewer on a neighbor; close it with the last photo.
+                val index = photos.indexOf(deleted)
+                viewedPhotoId = (photos.getOrNull(index + 1) ?: photos.getOrNull(index - 1))?.id
+                viewModel.deletePhoto(deleted)
             },
             onDismiss = { viewedPhotoId = null },
         )
@@ -380,17 +392,50 @@ fun SpotEditorScreen(
     }
 }
 
+/** Full-screen photos of one spot; swipe left and right to move between them. */
 @Composable
-private fun PhotoViewer(model: Any, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun PhotoViewer(
+    photos: List<PhotoEntity>,
+    startIndex: Int,
+    model: (PhotoEntity) -> Any,
+    onPhotoShown: (PhotoEntity) -> Unit,
+    onDelete: (PhotoEntity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = startIndex.coerceAtLeast(0)) { photos.size }
+    val currentPhotos by rememberUpdatedState(photos)
+    val currentOnPhotoShown by rememberUpdatedState(onPhotoShown)
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage }.collect { page ->
+            currentPhotos.getOrNull(page)?.let(currentOnPhotoShown)
+        }
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = model,
-                    contentDescription = stringResource(R.string.label_photo),
-                    contentScale = ContentScale.Fit,
+                HorizontalPager(
+                    state = pager,
+                    key = { page -> photos[page].id },
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) { page ->
+                    AsyncImage(
+                        model = model(photos[page]),
+                        contentDescription = stringResource(R.string.label_photo),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (photos.size > 1) {
+                    Text(
+                        "${pager.currentPage + 1} / ${photos.size}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 16.dp),
+                    )
+                }
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -398,7 +443,9 @@ private fun PhotoViewer(model: Any, onDelete: () -> Unit, onDismiss: () -> Unit)
                         .padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete_photo), color = Color.White) }
+                    TextButton(onClick = { photos.getOrNull(pager.currentPage)?.let(onDelete) }) {
+                        Text(stringResource(R.string.action_delete_photo), color = Color.White)
+                    }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close), color = Color.White) }
                 }
             }

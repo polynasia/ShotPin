@@ -50,8 +50,10 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   pause, everything else at once; leaving the screen saves pending text).
 - [done] Photos per spot: take with the camera or pick several from the gallery (photo
   picker). Files are copied to app-specific storage (`files/photos/`); the database stores
-  only file names. Thumbnails in the editor, tap for full screen with delete. Deleting a
-  spot deletes its photo files.
+  only file names. Thumbnails in the editor, tap for full screen with delete;
+  with several photos, swipe left and right between them ("2 / 5" at the top; deleting
+  shows the next one, or the previous one at the end; deleting the only photo closes the
+  view). Deleting a spot deletes its photo files.
 
 ## Categories
 - [done] Default set on first start: Landscape, Macro, Urban, Wildlife, Other.
