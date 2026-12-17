@@ -57,6 +57,18 @@
     <string name="action_cancel">Cancel</string>
     <string name="title_delete_spot">Delete spot?</string>
     <string name="msg_delete_spot">The spot, its description and its photos are removed permanently.</string>
+    <plurals name="title_marked">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="action_end_selection">End selection</string>
+    <string name="action_select">Select</string>
+    <string name="action_select_all">Select all</string>
+    <plurals name="title_delete_spots">
+        <item quantity="one">Delete %1$d spot?</item>
+        <item quantity="other">Delete %1$d spots?</item>
+    </plurals>
+    <string name="msg_delete_spots">The selected spots, their descriptions and photos are removed permanently.</string>
     <string name="label_photos">Photos</string>
     <string name="label_photo">Photo</string>
     <string name="action_take_photo">Camera</string>

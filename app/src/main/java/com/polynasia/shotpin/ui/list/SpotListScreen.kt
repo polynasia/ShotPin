@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import java.text.SimpleDateFormat
@@ -26,9 +27,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,6 +46,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +85,10 @@ fun SpotListScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val hasSpots by viewModel.hasSpots.collectAsStateWithLifecycle()
+    val marked by viewModel.marked.collectAsStateWithLifecycle()
+    val selecting = marked.isNotEmpty()
+    var confirmDeleteMarked by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = selecting) { viewModel.clearMarked() }
     var exportMenu by remember { mutableStateOf(false) }
 
     val exportTitle = stringResource(R.string.app_name)
@@ -125,6 +137,24 @@ fun SpotListScreen(
 
     Scaffold(
         topBar = {
+            if (selecting) {
+                TopAppBar(
+                    title = { Text(pluralStringResource(R.plurals.title_marked, marked.size, marked.size)) },
+                    navigationIcon = {
+                        IconButton(onClick = viewModel::clearMarked) {
+                            Icon(Icons.Filled.Close, stringResource(R.string.action_end_selection))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::markAll) {
+                            Icon(Icons.Filled.SelectAll, stringResource(R.string.action_select_all))
+                        }
+                        IconButton(onClick = { confirmDeleteMarked = true }) {
+                            Icon(Icons.Filled.Delete, stringResource(R.string.action_delete))
+                        }
+                    },
+                )
+            } else {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_spots)) },
                 navigationIcon = {
@@ -181,6 +211,7 @@ fun SpotListScreen(
                     }
                 },
             )
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -201,9 +232,28 @@ fun SpotListScreen(
                     )
                 }
             } else {
-                SpotList(items, onShowOnMap, onOpenSpot)
+                SpotList(items, marked, onShowOnMap, onOpenSpot, viewModel::toggleMarked)
             }
         }
+    }
+
+    // Only with a selection: after process death the dialog flag survives, the selection not.
+    if (confirmDeleteMarked && selecting) {
+        val count = marked.size
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMarked = false },
+            title = { Text(pluralStringResource(R.plurals.title_delete_spots, count, count)) },
+            text = { Text(stringResource(R.string.msg_delete_spots)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteMarked = false
+                    viewModel.deleteMarked()
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteMarked = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
 }
 
@@ -215,19 +265,34 @@ private fun datedFileName(prefix: String, extension: String): String =
     prefix + "-" + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date()) + "." + extension
 
 @Composable
-private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onOpenSpot: (Long) -> Unit) {
+private fun SpotList(
+    items: List<SpotListItem>,
+    marked: Set<Long>,
+    onShowOnMap: (Long) -> Unit,
+    onOpenSpot: (Long) -> Unit,
+    onToggleMarked: (Long) -> Unit,
+) {
+    val selecting = marked.isNotEmpty()
     val editLabel = stringResource(R.string.action_edit)
+    val selectLabel = stringResource(R.string.action_select)
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.share_chooser_title)
     LazyColumn(Modifier.fillMaxSize()) {
         items(items, key = { it.id }) { item ->
             ListItem(
-                // Tap shows the spot on the map; editing is the pencil (or a long press).
+                // Tap shows the spot on the map, the pencil edits it. A long press starts
+                // selecting; while selecting, a tap ticks or unticks.
                 modifier = Modifier.combinedClickable(
-                    onClick = { onShowOnMap(item.id) },
-                    onLongClick = { onOpenSpot(item.id) },
-                    onLongClickLabel = editLabel,
+                    onClick = { if (selecting) onToggleMarked(item.id) else onShowOnMap(item.id) },
+                    onLongClick = { onToggleMarked(item.id) },
+                    onLongClickLabel = selectLabel,
                 ),
+                leadingContent = if (selecting) {
+                    // The row handles the tap; one focus stop per row for TalkBack.
+                    { Checkbox(checked = item.id in marked, onCheckedChange = null) }
+                } else {
+                    null
+                },
                 supportingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ColorDot(item.categoryColorArgb)
@@ -239,7 +304,10 @@ private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onO
                         )
                     }
                 },
-                trailingContent = {
+                trailingContent = if (selecting) {
+                    null
+                } else {
+                    {
                     Row {
                         IconButton(onClick = { onOpenSpot(item.id) }) {
                             Icon(Icons.Filled.Edit, editLabel)
@@ -247,6 +315,7 @@ private fun SpotList(items: List<SpotListItem>, onShowOnMap: (Long) -> Unit, onO
                         IconButton(onClick = { shareSpot(context, item.position, item.description, item.notes, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
+                    }
                     }
                 },
             ) {

@@ -58,8 +58,12 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## List
 - [done] All spots, newest first, with description, category and age.
-- [done] Tap shows the spot on the map (zoomed in, label open). Pencil icon or long press
-  opens the spot.
+- [done] Tap shows the spot on the map (zoomed in, label open). The pencil icon opens the
+  spot.
+- [done] Long press starts selecting: checkboxes appear on the left, a tap ticks or
+  unticks, the top bar shows the count with "Select all" (everything the filter shows)
+  and Delete (with confirmation; photos are deleted too). X, Back or unticking the last
+  one ends it. Spots hidden by the filter drop out of the selection and are never deleted.
 - [done] Filter by category: chips for each category plus "Uncategorized", several at
   once; no selection shows all. An "All" chip stays fixed at the start while the category
   chips beside it sit in two rows (first half on top) that scroll sideways together. The

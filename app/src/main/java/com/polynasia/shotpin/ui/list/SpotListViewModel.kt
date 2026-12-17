@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.zip.ZipException
@@ -87,6 +88,53 @@ class SpotListViewModel(
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _marked = MutableStateFlow<Set<Long>>(emptySet())
+
+    /**
+     * Spots ticked for deleting several at once (selection mode while not empty). Only spots
+     * the list still shows count: a spot hidden by the filter or deleted elsewhere drops out,
+     * so a bulk delete never removes something the user cannot see.
+     */
+    val marked: StateFlow<Set<Long>> =
+        combine(_marked, items) { marked, list -> marked intersect list.mapTo(HashSet()) { it.id } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    init {
+        // Spots the filter hides (or that were deleted) leave the selection for good; they
+        // must not come back ticked when the filter changes again.
+        viewModelScope.launch {
+            items.collect { list ->
+                val shown = list.mapTo(HashSet()) { it.id }
+                _marked.update { it intersect shown }
+            }
+        }
+    }
+
+    // Changes build on the raw set (not on [marked], which updates a dispatch later, so two
+    // quick taps would see the same old state), pruned to what the list shows.
+    private fun shownIds(): Set<Long> = items.value.mapTo(HashSet()) { it.id }
+
+    fun toggleMarked(id: Long) = _marked.update { raw ->
+        val current = raw intersect shownIds()
+        if (id in current) current - id else current + id
+    }
+
+    fun markAll() {
+        _marked.value = shownIds()
+    }
+
+    fun clearMarked() {
+        _marked.value = emptySet()
+    }
+
+    /** Deletes the ticked spots with their photos; runs on even if the screen is left. */
+    fun deleteMarked() {
+        val ids = _marked.value intersect shownIds()
+        _marked.value = emptySet()
+        if (ids.isEmpty()) return
+        saveScope.launch { ids.forEach { repository.deleteSpot(it) } }
+    }
 
     /**
      * Exports the spots the current filter shows. Reads fresh data instead of the UI list,
