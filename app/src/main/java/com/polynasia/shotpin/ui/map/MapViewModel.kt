@@ -41,6 +41,8 @@ class MapViewModel(
     sealed interface Event {
         data class PinSaved(val spotId: Long) : Event
         data object NoLocation : Event
+        data object LocationOff : Event
+        data object ApproximateOnly : Event
     }
 
     /** Where the map starts: the last view, or an overview before the map was ever used. */
@@ -88,7 +90,6 @@ class MapViewModel(
     private val events = Channel<Event>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
 
-    private var lastLocation: GeoPoint? = null
     // Random start: the renderer keeps the last applied id across process death, and a
     // fresh ViewModel counting from 0 could otherwise repeat it and be ignored.
     private var requestIds = Random.nextLong(Long.MAX_VALUE / 2)
@@ -120,6 +121,8 @@ class MapViewModel(
 
     fun hasLocationPermission(): Boolean = location.hasPermission()
 
+    fun hasPreciseLocationPermission(): Boolean = location.hasPrecisePermission()
+
     /**
      * Centers on the user once per ViewModel, not each time the map is shown again. Without a
      * saved view (first start) it jumps to the last known position first, so the map does not
@@ -133,7 +136,6 @@ class MapViewModel(
                 location.lastKnownLocation()?.let { moveTo(it, DEFAULT_ZOOM, animate = false) }
             }
             val fresh = location.currentLocation() ?: return@launch
-            lastLocation = fresh
             moveTo(fresh, DEFAULT_ZOOM, animate = true)
         }
     }
@@ -143,11 +145,14 @@ class MapViewModel(
         centeredOnStart = true // any centering counts, e.g. right after a permission grant
         _draft.value = null
         viewModelScope.launch {
+            if (!location.isLocationEnabled()) {
+                events.send(Event.LocationOff)
+                return@launch
+            }
             val current = location.currentLocation() ?: run {
                 events.send(Event.NoLocation)
                 return@launch
             }
-            lastLocation = current
             moveTo(current, DEFAULT_ZOOM, animate = true)
         }
     }
@@ -174,7 +179,8 @@ class MapViewModel(
 
     /**
      * Saves a spot right away: at the picked point if there is one, else at the current
-     * location. The editor then opens for details.
+     * location. The editor then opens for details. "Pin here" needs precise location with
+     * the system switch on, and never uses a position older than about two minutes.
      */
     fun pin() {
         if (_busy.value) return
@@ -182,11 +188,12 @@ class MapViewModel(
         viewModelScope.launch {
             _busy.value = true
             try {
-                val point = picked ?: location.currentLocation() ?: lastLocation
-                if (point == null) {
-                    events.send(Event.NoLocation)
-                } else {
-                    if (picked == null) lastLocation = point
+                val point = picked ?: when {
+                    !location.isLocationEnabled() -> null.also { events.send(Event.LocationOff) }
+                    !location.hasPrecisePermission() -> null.also { events.send(Event.ApproximateOnly) }
+                    else -> location.pinLocation() ?: null.also { events.send(Event.NoLocation) }
+                }
+                if (point != null) {
                     val id = repository.createSpot(point)
                     // Only drop the draft if it was the one saved (not moved meanwhile).
                     if (picked != null && _draft.value == picked) _draft.value = null

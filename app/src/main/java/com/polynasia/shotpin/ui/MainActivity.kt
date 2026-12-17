@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
         )
         BackgroundResult.RestoreNotABackup -> resources.getString(R.string.msg_not_a_backup)
         BackgroundResult.RestoreFailed -> resources.getString(R.string.msg_restore_failed)
+        BackgroundResult.PhotosFailed -> resources.getString(R.string.msg_photos_failed)
     }
 
     private companion object {

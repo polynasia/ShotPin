@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 10/11 Auto Backup: database and settings (see data_extraction_rules.xml). -->
+<!-- Android 10/11 Auto Backup and device transfer: database and settings; photos only on
+     device transfer, as in data_extraction_rules.xml (they would exceed the cloud quota). -->
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="settings.xml" />
+    <include domain="file" path="photos/" requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

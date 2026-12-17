@@ -84,12 +84,18 @@ Build, lint and unit tests in one run (repo root):
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
 - `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
   One-shot ViewModel events are collected with `ui/common/CollectWhenResumed` (only while
-  RESUMED, so a leaving or backgrounded screen never swallows them). Results of export, backup
-  and restore go through `AppContainer.backgroundResults` and are shown by a snackbar host
-  in `MainActivity`, also after the list screen was left. The map centers on the user
+  RESUMED, so a leaving or backgrounded screen never swallows them). Handlers launch
+  snackbars instead of awaiting them: an awaited snackbar blocks the collector for seconds
+  and held back navigation events (`PinSaved`). Results of export, backup, restore and
+  failed photo imports go through `AppContainer.backgroundResults` and are shown by a
+  snackbar host in `MainActivity`, also after the starting screen was left. The map centers on the user
   once per `MapViewModel`; `GoogleMapRenderer` saves the last applied camera request id so
   returning to the map keeps the user's position. A permanently denied permission offers
-  the app settings.
+  the app settings. "Pin here" refuses with a hint when the system location switch is off
+  or only approximate location is granted (Android 12+ blurs it by kilometers; "Allow"
+  re-requests and Android offers the upgrade to precise). Without a fresh fix it uses the
+  system's last known location only if it is at most 2 minutes old
+  (`LocationSource.pinLocation`); centering accepts any age.
   Navigation runs only from the top back-stack entry (`currentBackStackEntry`): screens
   stay tappable while animating out, and a double tap would otherwise pop the start
   destination (blank app) or stack two editors for one spot (the stale one overwrites
@@ -139,16 +145,19 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.8: 76 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 11 `MapViewModelTest`,
+Last updated in 0.1.13: 81 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 10 `BackupManagerTest`, 4 `CategoryFilterTest`, 5 `SpotExporterTest`,
-7 `DescriptionTextTest`, 6 `SpotEditorViewModelTest`), all green.
+7 `DescriptionTextTest`, 7 `SpotEditorViewModelTest`), all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.13: review fixes: "Pin here" needs precise location and the location switch, photo
+  viewer survives rotation, snackbars no longer delay navigation, camera double tap,
+  failed imports reported app-wide, photos in Android 10/11 device transfer.
 - 0.1.12: Gradle configuration cache enabled.
 - 0.1.11: back switches screens instantly, forward fades in 150 ms; buttons work at
   once after going back.

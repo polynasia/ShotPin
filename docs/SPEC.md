@@ -11,7 +11,9 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   app start). First start: last known device position, else an overview of Germany.
   Location permission is requested on first start.
 - [done] "Pin here" saves a spot at the current position immediately, then opens it for
-  details; going back right away keeps it as it is.
+  details; going back right away keeps it as it is. It needs precise location and the
+  system location switch on; otherwise a hint offers "Allow" or "Turn on" and nothing is
+  saved.
 - [done] Long press picks a point (draggable ring in the accent color); the button then
   reads "Pin point" and saves that point (works without location permission). The chip
   "Selected point ✕", "My location" and saving drop the picked point.

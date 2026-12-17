@@ -87,7 +87,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.ui.theme.FixedCursorColor
-import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
@@ -114,9 +113,10 @@ fun SpotEditorScreen(
     val noMapAppText = stringResource(R.string.msg_no_map_app)
     val chooserTitle = stringResource(R.string.share_chooser_title)
     val noCameraText = stringResource(R.string.msg_no_camera_app)
-    val photosFailedText = stringResource(R.string.msg_photos_failed)
     val photos by viewModel.photos.collectAsStateWithLifecycle()
-    var viewedPhoto by remember { mutableStateOf<PhotoEntity?>(null) }
+    // Saved by id: rotating to see a landscape photo larger must not close the viewer.
+    var viewedPhotoId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val viewedPhoto = viewedPhotoId?.let { id -> photos.find { it.id == id } }
 
     // Saveable: the camera may run long enough for the system to recreate this screen.
     var pendingCameraFile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,7 +174,6 @@ fun SpotEditorScreen(
     CollectWhenResumed(viewModel.eventFlow) { event ->
         when (event) {
             SpotEditorViewModel.Event.Deleted -> onBack()
-            is SpotEditorViewModel.Event.PhotosFailed -> snackbar.showSnackbar(photosFailedText)
         }
     }
 
@@ -292,6 +291,9 @@ fun SpotEditorScreen(
             Text(stringResource(R.string.label_photos), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
+                    // A second tap while the camera starts would replace the pending file name
+                    // and orphan the first photo.
+                    if (pendingCameraFile != null) return@OutlinedButton
                     val (fileName, uri) = viewModel.newCameraTarget()
                     pendingCameraFile = fileName
                     try {
@@ -324,7 +326,7 @@ fun SpotEditorScreen(
                             modifier = Modifier
                                 .size(96.dp)
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { viewedPhoto = photo },
+                                .clickable { viewedPhotoId = photo.id },
                         )
                     }
                 }
@@ -336,10 +338,10 @@ fun SpotEditorScreen(
         PhotoViewer(
             model = viewModel.photoFile(photo),
             onDelete = {
-                viewedPhoto = null
+                viewedPhotoId = null
                 viewModel.deletePhoto(photo)
             },
-            onDismiss = { viewedPhoto = null },
+            onDismiss = { viewedPhotoId = null },
         )
     }
 

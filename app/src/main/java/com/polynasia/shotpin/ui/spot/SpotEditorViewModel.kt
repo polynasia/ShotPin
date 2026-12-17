@@ -13,9 +13,11 @@ import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.data.db.PhotoEntity
 import com.polynasia.shotpin.model.GeoPoint
+import com.polynasia.shotpin.ui.BackgroundResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,12 +50,13 @@ class SpotEditorViewModel(
     private val spotId: Long,
     private val repository: SpotRepository,
     private val saveScope: CoroutineScope,
+    /** App-wide: an import can finish after the editor is gone. */
+    private val results: SendChannel<BackgroundResult>,
     private val saveDelayMillis: Long = 500,
 ) : ViewModel() {
 
     sealed interface Event {
         data object Deleted : Event
-        data class PhotosFailed(val count: Int) : Event
     }
 
     private val _state = MutableStateFlow(SpotEditorState())
@@ -121,7 +124,7 @@ class SpotEditorViewModel(
         saveScope.launch {
             val store = repository.photoStore
             if (success && !deleted && store.hasContent(fileName)) {
-                if (!repository.addPhoto(spotId, fileName)) events.send(Event.PhotosFailed(1))
+                if (!repository.addPhoto(spotId, fileName)) results.send(BackgroundResult.PhotosFailed)
             } else {
                 store.delete(fileName)
             }
@@ -133,7 +136,7 @@ class SpotEditorViewModel(
         if (sources.isEmpty() || deleted) return
         saveScope.launch {
             val failed = repository.importPhotos(spotId, sources)
-            if (failed > 0) events.send(Event.PhotosFailed(failed))
+            if (failed > 0) results.send(BackgroundResult.PhotosFailed)
         }
     }
 
@@ -188,6 +191,7 @@ class SpotEditorViewModel(
                     spotId = requireNotNull(handle.get<Long>(ARG_SPOT_ID)),
                     repository = container.spotRepository,
                     saveScope = container.appScope,
+                    results = container.backgroundResults,
                 )
             }
         }

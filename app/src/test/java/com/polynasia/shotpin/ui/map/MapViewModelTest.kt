@@ -16,6 +16,7 @@ import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -48,11 +49,16 @@ class MapViewModelTest {
     private class FakeLocation(var current: GeoPoint?, var lastKnown: GeoPoint? = null) : LocationSource {
         /** A fresh fix takes time on a device; tests that care set a delay. */
         var fixDelayMillis = 0L
+        var precise = true
+        var enabled = true
         override fun hasPermission() = current != null
+        override fun hasPrecisePermission() = precise
+        override fun isLocationEnabled() = enabled
         override suspend fun currentLocation(): GeoPoint? {
             delay(fixDelayMillis)
             return current
         }
+        override suspend fun pinLocation() = current
         override suspend fun lastKnownLocation() = lastKnown
     }
 
@@ -94,6 +100,54 @@ class MapViewModelTest {
         vm.pin()
         waitFor { spots().isNotEmpty() }
         assertEquals(here, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun pinHereWithLocationSwitchedOffSavesNothing() = runTest(dispatcher) {
+        location.enabled = false
+        val vm = newViewModel()
+        vm.pin()
+        waitFor { !vm.busy.value }
+        assertEquals(MapViewModel.Event.LocationOff, vm.eventFlow.first())
+        assertTrue(spots().isEmpty())
+    }
+
+    @Test
+    fun pinHereWithApproximateLocationOnlySavesNothing() = runTest(dispatcher) {
+        location.precise = false
+        val vm = newViewModel()
+        vm.pin()
+        waitFor { !vm.busy.value }
+        assertEquals(MapViewModel.Event.ApproximateOnly, vm.eventFlow.first())
+        assertTrue(spots().isEmpty())
+    }
+
+    @Test
+    fun pinHereNeverFallsBackToAnEarlierPosition() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.centerOnMyLocation()
+        runCurrent()
+        location.current = null // e.g. indoors now, without any fix
+
+        vm.pin()
+        waitFor { !vm.busy.value }
+
+        assertEquals(MapViewModel.Event.NoLocation, vm.eventFlow.first())
+        assertTrue(spots().isEmpty())
+    }
+
+    @Test
+    fun pickedPointNeedsNeitherPreciseLocationNorTheSystemSwitch() = runTest(dispatcher) {
+        location.precise = false
+        location.enabled = false
+        val vm = newViewModel()
+        val picked = GeoPoint(47.0, 10.0)
+        vm.onMapLongClick(picked)
+
+        vm.pin()
+        waitFor { spots().isNotEmpty() }
+
+        assertEquals(picked, spots().single().let { GeoPoint(it.latitude, it.longitude) })
     }
 
     @Test

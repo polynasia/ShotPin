@@ -7,8 +7,10 @@ import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.db.SpotEntity
 import com.polynasia.shotpin.model.GeoPoint
+import com.polynasia.shotpin.ui.BackgroundResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -47,8 +49,10 @@ class SpotEditorViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private val results = Channel<BackgroundResult>(Channel.UNLIMITED)
+
     private fun TestScope.editorFor(spotId: Long) =
-        SpotEditorViewModel(spotId, repository, saveScope = backgroundScope, saveDelayMillis = 500)
+        SpotEditorViewModel(spotId, repository, saveScope = backgroundScope, results = results, saveDelayMillis = 500)
 
     /**
      * Polls the database in real time. Room writes on its own threads, and polling (unlike
@@ -140,6 +144,27 @@ class SpotEditorViewModelTest {
 
         assertNull(awaitSpot(id) { it == null })
         assertEquals(SpotEditorViewModel.Event.Deleted, editor.eventFlow.first())
+    }
+
+    @Test
+    fun failedPhotoIsReportedAppWide() = runTest(dispatcher) {
+        val id = repository.createSpot(GeoPoint(1.0, 2.0))
+        val editor = editorFor(id)
+        loaded(editor)
+        // Spot gone from elsewhere: the photo cannot be attached, and the editor may be gone too.
+        repository.deleteSpot(id)
+        val fileName = "orphan-test.jpg"
+        repository.photoStore.file(fileName).apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(1, 2, 3))
+
+        editor.onCameraResult(fileName, success = true)
+
+        // Polled in real time: Room works on its own threads, see awaitSpot.
+        repeat(500) {
+            runCurrent()
+            results.tryReceive().getOrNull()?.let { return@runTest assertEquals(BackgroundResult.PhotosFailed, it) }
+            Thread.sleep(10)
+        }
+        throw AssertionError("no background result")
     }
 
     @Test

@@ -1,6 +1,10 @@
 package com.polynasia.shotpin.ui.map
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +35,7 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -97,19 +102,44 @@ fun MapScreen(
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val deniedText = stringResource(R.string.msg_location_denied)
+    val preciseDeniedText = stringResource(R.string.msg_precise_location_denied)
     val settingsText = stringResource(R.string.action_settings)
+    // Shown without suspending the caller: event handlers must stay free for navigation.
+    // Hints with an action time out (Long) instead of staying until dismissed, and the same
+    // hint is not queued again while it shows, so repeated taps do not stack stale hints.
+    val showHint: (String, String, () -> Unit) -> Unit = { text, actionLabel, onAction ->
+        if (snackbar.currentSnackbarData?.visuals?.message != text) {
+            scope.launch {
+                val action = snackbar.showSnackbar(
+                    text,
+                    actionLabel,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (action == SnackbarResult.ActionPerformed) onAction()
+            }
+        }
+    }
+    val showSettingsHint: (String, () -> Unit) -> Unit = { text, open -> showHint(text, settingsText, open) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
+        val wasGranted = hasPermission
         hasPermission = result.values.any { it }
         if (hasPermission) {
-            viewModel.onLocationGranted()
+            // Only a new grant centers: "Allow" for precise must not move the map or drop a
+            // picked point when the user keeps approximate.
+            if (!wasGranted) viewModel.onLocationGranted()
+            if (result[Manifest.permission.ACCESS_FINE_LOCATION] == false &&
+                !viewModel.hasPreciseLocationPermission() &&
+                isPermanentlyDenied(activity, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+            ) {
+                // Android no longer offers "precise" in the dialog; only the settings can.
+                showSettingsHint(preciseDeniedText) { openAppSettings(context) }
+            }
         } else if (isPermanentlyDenied(activity, LOCATION_PERMISSIONS)) {
             // Android no longer shows the dialog; without this the buttons would do nothing.
-            scope.launch {
-                val action = snackbar.showSnackbar(deniedText, settingsText, withDismissAction = true)
-                if (action == SnackbarResult.ActionPerformed) openAppSettings(context)
-            }
+            showSettingsHint(deniedText) { openAppSettings(context) }
         }
     }
     val requestPermission = { permissionLauncher.launch(LOCATION_PERMISSIONS) }
@@ -131,10 +161,18 @@ fun MapScreen(
     }
 
     val noLocationText = stringResource(R.string.msg_no_location)
+    val locationOffText = stringResource(R.string.msg_location_off)
+    val approximateText = stringResource(R.string.msg_approximate_location)
+    val turnOnText = stringResource(R.string.action_turn_on)
+    val allowText = stringResource(R.string.action_allow)
     CollectWhenResumed(viewModel.eventFlow) { event ->
+        // Snackbars are launched, not awaited: awaiting one would hold back a later PinSaved.
         when (event) {
             is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
-            MapViewModel.Event.NoLocation -> snackbar.showSnackbar(noLocationText)
+            MapViewModel.Event.NoLocation -> scope.launch { snackbar.showSnackbar(noLocationText) }
+            MapViewModel.Event.LocationOff -> showHint(locationOffText, turnOnText) { openLocationSettings(context) }
+            // Android 12+ answers the request with the "upgrade to precise" dialog.
+            MapViewModel.Event.ApproximateOnly -> showHint(approximateText, allowText) { requestPermission() }
         }
     }
 
@@ -247,6 +285,14 @@ private fun viewTypeAction(next: MapViewType): Int = when (next) {
     MapViewType.ROAD -> R.string.action_show_road_map
     MapViewType.SATELLITE -> R.string.action_show_satellite
     MapViewType.HYBRID -> R.string.action_show_hybrid
+}
+
+private fun openLocationSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        openAppSettings(context)
+    }
 }
 
 private val LOCATION_PERMISSIONS =
