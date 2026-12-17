@@ -65,6 +65,10 @@ class SpotRepository(private val database: ShotPinDatabase, val photoStore: Phot
         now: Long = System.currentTimeMillis(),
     ) = spotDao.updateDetails(id, description.trim(), notes.trim(), categoryId, now)
 
+    suspend fun spotsWithoutAddress(): List<SpotEntity> = spotDao.withoutAddress()
+
+    suspend fun setAddress(id: Long, address: String) = spotDao.setAddress(id, address)
+
     /**
      * Deletes the spot, its photo records (cascade) and then its photo files. List and delete
      * share one transaction so a photo added concurrently is either listed here or rejected

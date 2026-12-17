@@ -183,6 +183,23 @@ class BackupManagerTest {
         val restored = oldTarget.spotDao().getAll().single()
         assertEquals("Old", restored.description)
         assertEquals("", restored.notes)
+        assertEquals(null, restored.address)
+    }
+
+    @Test
+    fun addressRoundTripsAndAnUnknownOneStaysUnknown() = runTest {
+        val source = newDatabase()
+        val repo = SpotRepository(source, store)
+        val known = repo.createSpot(GeoPoint(1.0, 2.0), "Known", null, now = 1_000)
+        repo.setAddress(known, "Isartorplatz 1, 80331 München")
+        repo.createSpot(GeoPoint(3.0, 4.0), "Offline", null, now = 2_000)
+        val target = newDatabase()
+
+        BackupManager(target, store).restore(ByteArrayInputStream(backupOf(source)))
+
+        val byDescription = target.spotDao().getAll().associateBy { it.description }
+        assertEquals("Isartorplatz 1, 80331 München", byDescription.getValue("Known").address)
+        assertEquals(null, byDescription.getValue("Offline").address)
     }
 
     @Test

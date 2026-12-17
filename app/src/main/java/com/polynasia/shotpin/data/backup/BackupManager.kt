@@ -140,6 +140,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                         longitude = spot.longitude,
                         description = spot.description,
                         notes = spot.notes,
+                        address = spot.address,
                         categoryId = spot.categoryId?.let(categoryIds::get),
                         createdAt = spot.createdAt,
                         updatedAt = spot.updatedAt,
@@ -191,6 +192,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
         val longitude: Double,
         val description: String,
         val notes: String,
+        val address: String?,
         val categoryId: Long?,
         val createdAt: Long,
         val updatedAt: Long,
@@ -225,6 +227,7 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                             .put("longitude", spot.longitude)
                             .put("description", spot.description)
                             .put("notes", spot.notes)
+                            .put("address", spot.address ?: JSONObject.NULL)
                             .put("categoryId", spot.categoryId ?: JSONObject.NULL)
                             .put("createdAt", spot.createdAt)
                             .put("updatedAt", spot.updatedAt)
@@ -256,6 +259,8 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                 // Optional: backups from before notes existed have none. The format version
                 // stays 1 so older app versions still restore new backups (without notes).
                 notes = spot.optString("notes", ""),
+                // Optional too (schema 3); missing means "look it up", like a new spot.
+                address = if (spot.isNull("address")) null else spot.getString("address"),
                 categoryId = if (spot.isNull("categoryId")) null else spot.getLong("categoryId"),
                 createdAt = spot.getLong("createdAt"),
                 updatedAt = spot.getLong("updatedAt"),

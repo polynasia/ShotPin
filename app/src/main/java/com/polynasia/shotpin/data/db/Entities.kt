@@ -33,6 +33,11 @@ data class SpotEntity(
     val description: String = "",
     /** Free text beside the description; not used as the map label. Added in schema 2. */
     @ColumnInfo(defaultValue = "") val notes: String = "",
+    /**
+     * Postal address looked up from the position (schema 3). Null: not looked up yet (e.g.
+     * offline); empty: looked up, nothing found.
+     */
+    val address: String? = null,
     val categoryId: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,

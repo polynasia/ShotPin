@@ -13,6 +13,7 @@ data class ExportSpot(
     val longitude: Double,
     val createdAt: Long,
     val notes: String = "",
+    val address: String? = null,
 )
 
 enum class ExportFormat(val mimeType: String, val extension: String) {
@@ -50,6 +51,10 @@ class SpotExporter(
             members.forEach { spot ->
                 append("    <Placemark>\n")
                 append("      <name>").append(xml(name(spot))).append("</name>\n")
+                // KML wants <address> before <description>.
+                spot.address?.trim()?.takeIf { it.isNotEmpty() }?.let { address ->
+                    append("      <address>").append(xml(address)).append("</address>\n")
+                }
                 append("      <description>").append(xml(fullText(spot))).append("</description>\n")
                 append("      <TimeStamp><when>").append(isoTime(spot.createdAt)).append("</when></TimeStamp>\n")
                 append("      <styleUrl>#cat").append(index).append("</styleUrl>\n")
@@ -64,13 +69,14 @@ class SpotExporter(
     }
 
     fun toCsv(spots: List<ExportSpot>): String = buildString {
-        append("Name,Description,Notes,Category,Latitude,Longitude,Created\r\n")
+        append("Name,Description,Notes,Address,Category,Latitude,Longitude,Created\r\n")
         spots.forEach { spot ->
             append(
                 listOf(
                     name(spot),
                     spot.description.trim(),
                     spot.notes.trim(),
+                    spot.address?.trim().orEmpty(),
                     spot.categoryName ?: uncategorizedName,
                     number(spot.latitude),
                     number(spot.longitude),

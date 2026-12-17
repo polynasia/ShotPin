@@ -14,11 +14,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [SpotEntity::class, CategoryEntity::class, PhotoEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // 1 -> 2: spots.notes
         AutoMigration(from = 1, to = 2),
+        // 2 -> 3: spots.address
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class ShotPinDatabase : RoomDatabase() {

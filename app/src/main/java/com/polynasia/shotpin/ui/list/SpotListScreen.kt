@@ -294,14 +294,19 @@ private fun SpotList(
                     null
                 },
                 supportingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(item.categoryColorArgb)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            (item.categoryName ?: stringResource(R.string.label_uncategorized)) +
-                                " · " +
-                                DateUtils.getRelativeTimeSpanString(item.createdAt),
-                        )
+                    Column {
+                        item.address?.takeIf { it.isNotBlank() }?.let { address ->
+                            Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(item.categoryColorArgb)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                (item.categoryName ?: stringResource(R.string.label_uncategorized)) +
+                                    " · " +
+                                    DateUtils.getRelativeTimeSpanString(item.createdAt),
+                            )
+                        }
                     }
                 },
                 trailingContent = if (selecting) {
@@ -312,7 +317,7 @@ private fun SpotList(
                         IconButton(onClick = { onOpenSpot(item.id) }) {
                             Icon(Icons.Filled.Edit, editLabel)
                         }
-                        IconButton(onClick = { shareSpot(context, item.position, item.description, item.notes, chooserTitle) }) {
+                        IconButton(onClick = { shareSpot(context, item.position, item.description, item.notes, item.address, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
                     }

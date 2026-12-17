@@ -38,6 +38,8 @@ data class SpotListItem(
     val position: GeoPoint,
     val description: String,
     val notes: String,
+    /** Null or empty while unknown. */
+    val address: String?,
     val categoryName: String?,
     val categoryColorArgb: Int,
     val createdAt: Long,
@@ -82,6 +84,7 @@ class SpotListViewModel(
                     position = GeoPoint(spot.latitude, spot.longitude),
                     description = spot.description,
                     notes = spot.notes,
+                    address = spot.address,
                     categoryName = category?.name,
                     categoryColorArgb = category?.colorArgb ?: CategoryFilter.UNCATEGORIZED_COLOR,
                     createdAt = spot.createdAt,
@@ -157,6 +160,7 @@ class SpotListViewModel(
                         longitude = spot.longitude,
                         createdAt = spot.createdAt,
                         notes = spot.notes,
+                        address = spot.address,
                     )
                 }
             val content = SpotExporter(uncategorizedName).export(spots, format, title)

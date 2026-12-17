@@ -31,6 +31,12 @@ interface SpotDao {
     )
     suspend fun updateDetails(id: Long, description: String, notes: String, categoryId: Long?, updatedAt: Long)
 
+    @Query("SELECT * FROM spots WHERE address IS NULL ORDER BY id")
+    suspend fun withoutAddress(): List<SpotEntity>
+
+    @Query("UPDATE spots SET address = :address WHERE id = :id")
+    suspend fun setAddress(id: Long, address: String)
+
     @Query("DELETE FROM spots WHERE id = :id")
     suspend fun deleteById(id: Long)
 

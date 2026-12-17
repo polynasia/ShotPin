@@ -79,13 +79,21 @@ Build, lint and unit tests in one run (repo root):
   `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
   database with default-category seeding. `data/SpotRepository.kt` on top. Schema
-  version 2 (`spots.notes` added by `AutoMigration(1, 2)`). Every schema change needs a
+  version 3 (`spots.notes` by `AutoMigration(1, 2)`, `spots.address` by
+  `AutoMigration(2, 3)`). Every schema change needs a
   migration and a commit of the exported `app/schemas/.../<n>.json`; `MigrationTest`
   builds a database from an old exported schema and opens it with the current Room setup.
   Never use destructive migration: the phone's database holds the only copy of the spots.
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
   the last known location. `location/PinHere.kt`: the shared "pin here" rules (permission,
   location switch, precise, recent fix) used by the map and the quick access window.
+- `location/AddressLookup.kt` (Android `Geocoder`, async API on 33+, 20 s timeout) and
+  `location/AddressResolver.kt`: fill `spots.address` where it is null (null = not looked
+  up, "" = nothing found). Triggered by the spots flow (new or restored spots), and on
+  `ConnectivityManager` default-network `onAvailable` (needs ACCESS_NETWORK_STATE); a
+  failed (offline) spot is skipped until the network comes back. Started by
+  `AppContainer.startAddressLookup()` from the activities, not `Application.onCreate`:
+  that also runs in Robolectric tests and would open the real database file there.
 - `ui/quickpin/QuickPinActivity.kt`: quick access window (translucent activity, own task
   via `taskAffinity=""`, not exported, shows on the lock screen). Location works there only
   because a visible activity counts as "in use"; a background save would need "allow all
@@ -155,8 +163,8 @@ Build, lint and unit tests in one run (repo root):
   without it the service still runs, only the notification is hidden.
 - `data/backup/BackupManager.kt`: backup format v1 (`backup.json` must be the first ZIP
   entry, then `photos/<name>`; photos stored uncompressed). Spot `notes` is optional and
-  read with a default: the version stays 1, so older app versions still restore new
-  backups (without notes). Restore streams the ZIP:
+  read with a default, `address` may be missing or null (then it is looked up): the
+  version stays 1, so older app versions still restore new backups (without both). Restore streams the ZIP:
   merges records in one transaction, then writes photos via `.part` + rename. Photo
   names from the ZIP must match `SAFE_NAME` (no paths). A `ZipException` after the
   manifest becomes an `IOException` ("Restore failed", records already merged), before
@@ -173,17 +181,18 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.23: 98 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+Last updated in 0.1.26: 104 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-12 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
-7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 1 `MigrationTest`, 4 `SpotListViewModelTest`),
+13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
+7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 4 `AddressResolverTest`),
 all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.26: address per spot (database schema 3), in editor, list, sharing, export, backup.
 - 0.1.25: round mic button in the accent color (tinted, filled while listening).
 - 0.1.24: swipe between a spot's photos in the full-screen view.
 - 0.1.23: spot titles under the pins from zoom level 15.

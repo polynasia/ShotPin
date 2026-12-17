@@ -76,7 +76,9 @@ class QuickPinActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        val settings = (application as ShotPinApp).container.settings
+        val container = (application as ShotPinApp).container
+        container.startAddressLookup()
+        val settings = container.settings
         setContent {
             val accentKey by settings.accentKey.collectAsStateWithLifecycle()
             ShotPinTheme(AccentPalette.resolve(accentKey, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {

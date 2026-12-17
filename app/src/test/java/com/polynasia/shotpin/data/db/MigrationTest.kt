@@ -59,6 +59,26 @@ class MigrationTest {
     }
 
     @Test
+    fun notesSurviveTheMigrationFromSchema2AndTheAddressIsLeftToLookUp() = runTest {
+        createSchema(2).use { old ->
+            old.execSQL(
+                "INSERT INTO spots (id, latitude, longitude, description, notes, categoryId, createdAt, updatedAt) " +
+                    "VALUES (1, 1.0, 2.0, 'Mill', 'Park behind the barn', NULL, 1000, 2000)",
+            )
+        }
+
+        val db = ShotPinDatabase.build(context)
+        try {
+            val spot = db.spotDao().getAll().single()
+            assertEquals("Park behind the barn", spot.notes)
+            assertEquals(null, spot.address)
+            assertEquals(listOf(spot.id), db.spotDao().withoutAddress().map { it.id })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun spotsSurviveTheMigrationFromSchema1AndGetEmptyNotes() = runTest {
         createSchema(1).use { old ->
             old.execSQL("INSERT INTO categories (id, name, colorArgb, sortOrder) VALUES (7, 'Night', -16777088, 0)")
@@ -74,6 +94,7 @@ class MigrationTest {
             val spot = db.spotDao().getAll().single()
             assertEquals("Bridge", spot.description)
             assertEquals("", spot.notes)
+            assertEquals(null, spot.address)
             assertEquals(7L, spot.categoryId)
             assertEquals(48.137154, spot.latitude, 0.0)
             assertEquals(listOf("a.jpg"), db.photoDao().getAll().map { it.fileName })

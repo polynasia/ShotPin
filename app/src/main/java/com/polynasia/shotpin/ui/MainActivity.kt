@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as ShotPinApp).container.startAddressLookup()
         // A recreated activity has handled its intent already; the editor is in the back stack.
         // A task relaunched from Recents replays its root intent, which may be an old one.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0

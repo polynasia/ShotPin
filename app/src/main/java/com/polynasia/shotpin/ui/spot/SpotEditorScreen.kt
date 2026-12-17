@@ -30,12 +30,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Share
@@ -122,6 +124,7 @@ fun SpotEditorScreen(
     val chooserTitle = stringResource(R.string.share_chooser_title)
     val noCameraText = stringResource(R.string.msg_no_camera_app)
     val photos by viewModel.photos.collectAsStateWithLifecycle()
+    val address by viewModel.address.collectAsStateWithLifecycle()
     // Saved by id: rotating to see a landscape photo larger must not close the viewer.
     var viewedPhotoId by rememberSaveable { mutableStateOf<Long?>(null) }
     val viewedPhoto = viewedPhotoId?.let { id -> photos.find { it.id == id } }
@@ -223,7 +226,7 @@ fun SpotEditorScreen(
                         }) {
                             Icon(Icons.Filled.Map, stringResource(R.string.action_open_in_maps))
                         }
-                        IconButton(onClick = { shareSpot(context, position, state.description, state.notes, chooserTitle) }) {
+                        IconButton(onClick = { shareSpot(context, position, state.description, state.notes, address, chooserTitle) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.action_share))
                         }
                     }
@@ -310,6 +313,20 @@ fun SpotEditorScreen(
                         onClick = { viewModel.onCategorySelected(category.id) },
                         label = { Text(category.name) },
                     )
+                }
+            }
+
+            // Filled in by the address lookup, possibly only once the device is online.
+            address?.takeIf { it.isNotBlank() }?.let { text ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        Icons.Filled.Place,
+                        contentDescription = stringResource(R.string.label_address),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SelectionContainer {
+                        Text(text, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
@@ -468,9 +485,17 @@ private fun openInMapApp(context: Context, position: GeoPoint, label: String): B
         false
     }
 
-fun shareSpot(context: Context, position: GeoPoint, description: String, notes: String, chooserTitle: String) {
+fun shareSpot(
+    context: Context,
+    position: GeoPoint,
+    description: String,
+    notes: String,
+    address: String?,
+    chooserTitle: String,
+) {
     val details = listOf(description.trim(), notes.trim()).filter { it.isNotEmpty() }.joinToString("\n\n")
-    val text = listOf(details, MapsLinks.googleMapsUrl(position)).filter { it.isNotEmpty() }
+    val text = listOf(details, address?.trim().orEmpty(), MapsLinks.googleMapsUrl(position))
+        .filter { it.isNotEmpty() }
         .joinToString("\n")
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

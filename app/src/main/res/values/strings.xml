@@ -45,6 +45,7 @@
     <string name="title_spot">Spot</string>
     <string name="label_description">Description</string>
     <string name="label_notes">Notes</string>
+    <string name="label_address">Address</string>
     <string name="label_category">Category</string>
     <string name="action_dictate">Dictate</string>
     <string name="action_stop_dictation">Stop dictation</string>
