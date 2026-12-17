@@ -184,6 +184,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.25: round mic button in the accent color (tinted, filled while listening).
 - 0.1.24: swipe between a spot's photos in the full-screen view.
 - 0.1.23: spot titles under the pins from zoom level 15.
 - 0.1.22: select several spots in the list (long press) and delete them together.

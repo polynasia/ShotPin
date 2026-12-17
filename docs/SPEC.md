@@ -43,9 +43,10 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   The first line of the description is the spot's title (map label, list); notes are
   free text that is not shown there.
 - [done] Edit screen: description and notes, each by text or by voice with its own mic
-  (Android `SpeechRecognizer`, German, on-device if the device supports it; dictated text
-  goes into that field at the cursor, or at the end when the field is not focused; the
-  cursor ends after it); category;
+  (a round button in the accent color: tinted at rest, filled with a stop symbol and the
+  field outlined while listening; Android `SpeechRecognizer`, German, on-device if the
+  device supports it; dictated text goes into that field at the cursor, or at the end
+  when the field is not focused; the cursor ends after it); category;
   delete with confirmation. Changes save automatically (text after a short typing
   pause, everything else at once; leaving the screen saves pending text).
 - [done] Photos per spot: take with the camera or pick several from the gallery (photo

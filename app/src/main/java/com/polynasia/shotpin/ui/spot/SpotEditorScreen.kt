@@ -42,9 +42,11 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -492,12 +494,25 @@ private fun DictationTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        colors = OutlinedTextFieldDefaults.colors(cursorColor = FixedCursorColor),
+        colors = OutlinedTextFieldDefaults.colors(
+            cursorColor = FixedCursorColor,
+            // While dictating, the field shows it even without focus.
+            unfocusedBorderColor = if (listening) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        ),
         minLines = 3,
         modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
         trailingIcon = {
             if (dictationAvailable) {
-                IconButton(onClick = onDictate) {
+                // Tonal accent circle at rest, filled while listening.
+                val accent = MaterialTheme.colorScheme.primary
+                FilledIconButton(
+                    onClick = onDictate,
+                    modifier = Modifier.padding(end = 4.dp).size(40.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (listening) accent else accent.copy(alpha = 0.16f),
+                        contentColor = if (listening) MaterialTheme.colorScheme.onPrimary else accent,
+                    ),
+                ) {
                     if (listening) {
                         Icon(Icons.Filled.Stop, stringResource(R.string.action_stop_dictation))
                     } else {
