@@ -21,6 +21,9 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
   label (first line of the description); tapping the label opens the spot.
+- [done] From zoom level 15 on, each pin shows its title (first line of the description,
+  shortened after 24 characters) in a small pill below it; tapping the pill acts like
+  tapping the pin. Titles of spots very close together can overlap.
 - [done] Without a Maps API key the app still runs; the map stays empty and a hint is shown.
 - The map is used only through `MapRenderer`; Google Maps is the first implementation,
   further providers can be added without touching screens or data.

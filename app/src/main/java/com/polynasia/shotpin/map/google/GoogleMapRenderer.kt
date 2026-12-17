@@ -2,6 +2,13 @@ package com.polynasia.shotpin.map.google
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.derivedStateOf
+import com.polynasia.shotpin.map.TITLES_MIN_ZOOM
+import com.polynasia.shotpin.map.mapTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -123,6 +130,12 @@ object GoogleMapRenderer : MapRenderer {
                 }
         }
 
+        // Titles only when zoomed in far enough to keep the map readable.
+        val showTitles by remember { derivedStateOf { cameraState.position.zoom >= TITLES_MIN_ZOOM } }
+        val titleColors = TitleColors(
+            background = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            text = MaterialTheme.colorScheme.onSurface,
+        )
         GoogleMap(
             modifier = modifier,
             cameraPositionState = cameraState,
@@ -154,6 +167,27 @@ object GoogleMapRenderer : MapRenderer {
                         // Default click shows the label (info window); its tap opens the spot.
                         onInfoWindowClick = { onMarkerLabelClick(marker.id) },
                     )
+                    val title = mapTitle(marker.title)
+                    if (title != null) {
+                        // A second marker (one MarkerState per marker): the title pill hangs
+                        // below the pin's point. Tapping it acts like tapping the pin. Kept and
+                        // only hidden below the zoom threshold, so zooming across it does not
+                        // redraw every pill bitmap.
+                        MarkerComposable(
+                            title,
+                            titleColors,
+                            state = rememberUpdatedMarkerState(position = marker.position.toLatLng()),
+                            anchor = Offset(0.5f, 0f),
+                            zIndex = -1f,
+                            visible = showTitles,
+                            onClick = {
+                                state.showInfoWindow()
+                                true
+                            },
+                        ) {
+                            TitlePill(title, titleColors)
+                        }
+                    }
                     if (label?.markerId == marker.id) {
                         LaunchedEffect(label.id) {
                             if (label.id != appliedLabel) {
@@ -168,6 +202,20 @@ object GoogleMapRenderer : MapRenderer {
                 DraftMarker(draftPoint, Color(draftColorArgb), onDraftMoved)
             }
         }
+    }
+
+    @Composable
+    private fun TitlePill(title: String, colors: TitleColors) {
+        Text(
+            title,
+            color = colors.text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .background(colors.background, RoundedCornerShape(8.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 
     @Composable
@@ -236,3 +284,6 @@ private class PendingMove {
 private fun GeoPoint.toLatLng() = LatLng(latitude, longitude)
 
 private fun LatLng.toGeoPoint() = GeoPoint(latitude, longitude)
+
+/** Keys of the pill bitmaps: a theme change re-renders them. */
+private data class TitleColors(val background: Color, val text: Color)

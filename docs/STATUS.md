@@ -173,8 +173,8 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.22: 94 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
-3 `MapsLinksTest`, 3 `MarkerColorsTest`,
+Last updated in 0.1.23: 98 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 12 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
 7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 1 `MigrationTest`, 4 `SpotListViewModelTest`),
@@ -184,6 +184,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.23: spot titles under the pins from zoom level 15.
 - 0.1.22: select several spots in the list (long press) and delete them together.
 - 0.1.21: category filter chips in two rows.
 - 0.1.20: launcher and shortcut icons in Neon coral 2.
