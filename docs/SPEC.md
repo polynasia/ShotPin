@@ -20,7 +20,10 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   zoom), tapping a marker (its label would slide away) or a jump from the list end
   following, and "Pin" then saves the map center (no location permission needed). Zoom gestures (pinch, double tap) keep following and put the
   map back on the user. Start and end of following (except the first start) give a short
-  vibration. Without location permission the map never follows.
+  vibration. Without location permission the map never follows. "My location" shows a
+  filled icon while following and an empty one otherwise. While not following, a small label
+  under the crosshair gives the distance from the user's position ("140 m", "1.2 km"); it
+  hides while the map moves and when no position is known.
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the

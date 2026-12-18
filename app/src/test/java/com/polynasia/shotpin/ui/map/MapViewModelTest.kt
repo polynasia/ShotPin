@@ -62,7 +62,11 @@ class MapViewModelTest {
             return current
         }
         override suspend fun pinLocation() = current
-        override suspend fun lastKnownLocation() = lastKnown
+        var lastKnownDelayMillis = 0L
+        override suspend fun lastKnownLocation(): GeoPoint? {
+            delay(lastKnownDelayMillis)
+            return lastKnown
+        }
         val updates = MutableSharedFlow<GeoPoint>(extraBufferCapacity = 8)
         override fun locationUpdates(): Flow<GeoPoint> = updates
     }
@@ -255,6 +259,62 @@ class MapViewModelTest {
         location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // the same place, glide still running
         runCurrent()
         assertTrue(vm.camera.value === flyIn)
+    }
+
+    @Test
+    fun centerDistanceShowsOnlyWhenNotFollowingAndAtRest() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        vm.onCameraIdle(CameraView(here, 19f))
+        runCurrent()
+        assertEquals(null, vm.centerDistance.value) // following: "Pin" saves the fix
+
+        vm.onCameraGestureStart()
+        runCurrent()
+        assertEquals(null, vm.centerDistance.value) // moving: no stale value
+        vm.onCameraIdle(CameraView(GeoPoint(48.1001, 11.5), 19f), CameraGesture.PAN)
+        runCurrent()
+        assertEquals(11.1, vm.centerDistance.value!!, 0.1)
+    }
+
+    @Test
+    fun centerDistanceUsesTheLastKnownPositionWithoutUpdates() = runTest(dispatcher) {
+        location.lastKnown = here
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(48.1, 11.5001), 19f))
+        runCurrent()
+        assertEquals(7.4, vm.centerDistance.value!!, 0.1)
+    }
+
+    @Test
+    fun centerDistanceNeedsAKnownPosition() = runTest(dispatcher) {
+        location.lastKnown = null
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f))
+        runCurrent()
+        assertEquals(null, vm.centerDistance.value)
+    }
+
+    @Test
+    fun aFreshFixIsNotReplacedByTheLastKnownPosition() = runTest(dispatcher) {
+        location.lastKnown = GeoPoint(47.0, 10.0) // old, from far away
+        location.lastKnownDelayMillis = 1_000
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f)) // asks for the last known position
+        vm.centerOnMyLocation() // the fresh fix arrives while it waits
+        runCurrent()
+        advanceTimeBy(2_000)
+        runCurrent()
+        vm.onCameraIdle(CameraView(GeoPoint(48.1001, 11.5), 19f), CameraGesture.PAN)
+        runCurrent()
+        assertEquals(11.1, vm.centerDistance.value!!, 0.1)
+    }
+
+    @Test
+    fun distancesAreFormattedForAGlance() {
+        assertEquals("8 m", formatDistance(8.4))
+        assertEquals("140 m", formatDistance(137.0))
+        assertEquals("1.2 km", formatDistance(1_234.0))
+        assertEquals("12 km", formatDistance(12_345.0))
     }
 
     @Test

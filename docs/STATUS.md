@@ -203,7 +203,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.36: 119 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 28 `MapViewModelTest`,
+Last updated in 0.1.37: 124 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 33 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
@@ -214,6 +214,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.37: "My location" shows whether the map follows; distance label under the crosshair.
 - 0.1.36: "Stop following" button removed again; following from 2 m, gliding over 1 s.
 - 0.1.35: "Stop following" button next to "My location".
 - 0.1.34: the map follows the user until they pan; one "Pin" button; red crosshair.

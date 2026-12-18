@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Settings
@@ -89,6 +92,7 @@ fun MapScreen(
     val camera by viewModel.camera.collectAsStateWithLifecycle()
     val label by viewModel.label.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
+    val centerDistance by viewModel.centerDistance.collectAsStateWithLifecycle()
     val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val noDescription = stringResource(R.string.label_no_description)
@@ -229,7 +233,11 @@ fun MapScreen(
                     onClick = { if (hasPermission) viewModel.centerOnMyLocation() else requestPermission() },
                     modifier = Modifier.padding(top = 16.dp),
                 ) {
-                    Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
+                    // Filled while the map follows (then "Pin" saves a fresh fix), like Google Maps.
+                    Icon(
+                        if (following) Icons.Filled.MyLocation else Icons.Filled.LocationSearching,
+                        stringResource(R.string.action_my_location),
+                    )
                 }
                 ExtendedFloatingActionButton(
                     onClick = viewModel::pin,
@@ -264,6 +272,20 @@ fun MapScreen(
                 modifier = Modifier.fillMaxSize(),
             )
             Crosshair(Modifier.align(Alignment.Center))
+            centerDistance?.let { meters ->
+                Surface(
+                    // Just below the crosshair (48 dp tall), clear of its arms.
+                    modifier = Modifier.align(Alignment.Center).offset(y = 38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                ) {
+                    Text(
+                        formatDistance(meters),
+                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
             Column(Modifier.fillMaxWidth()) {
                 CategoryFilterRow(
                     categories = categories,

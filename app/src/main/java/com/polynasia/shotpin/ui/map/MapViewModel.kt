@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,7 +104,24 @@ class MapViewModel(
     private var lastView: CameraView = initialView
 
     /** Newest fix from the location updates, to re-center after a zoom gesture. */
-    private var lastFix: GeoPoint? = null
+    private var lastFix: GeoPoint?
+        get() = ownPosition.value
+        set(value) {
+            ownPosition.value = value
+        }
+    private val ownPosition = MutableStateFlow<GeoPoint?>(null)
+
+    /** Center of the map at rest; null while a gesture moves it (the value would be stale). */
+    private val restingCenter = MutableStateFlow<GeoPoint?>(initialView.target)
+
+    /**
+     * Meters from the user to the crosshair while not following, so it is clear that "Pin"
+     * saves a place elsewhere; null while following, moving or without a known position.
+     */
+    val centerDistance: StateFlow<Double?> =
+        combine(_following, ownPosition, restingCenter) { following, own, center ->
+            if (following || own == null || center == null) null else distanceMeters(own, center)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
      * Where following last put the map. Not [lastView]: that only changes once the camera
@@ -203,6 +221,7 @@ class MapViewModel(
         _following.value = false
         // "Pin" right away, during the glide, must save the pressed point.
         lastView = CameraView(point, lastView.zoom)
+        restingCenter.value = point
         moveTo(point, lastView.zoom, animate = true)
     }
 
@@ -214,11 +233,13 @@ class MapViewModel(
 
     fun onCameraGestureStart() {
         gestureActive = true
+        restingCenter.value = null
     }
 
     /** Showing a marker's label: following would slide it off the screen with the next fix. */
     fun onMarkerClick() {
         _following.value = false
+        restingCenter.value = null // the map glides to the marker; the next idle has the center
     }
 
     /**
@@ -230,6 +251,12 @@ class MapViewModel(
         settings.saveCameraView(view)
         lastView = view
         gestureActive = false
+        restingCenter.value = view.target
+        // Location updates may not have delivered yet (or run at all): the last known will do.
+        if (lastFix == null) {
+            // Checked again after the wait: a fresh fix arriving meanwhile must not be replaced.
+            viewModelScope.launch { location.lastKnownLocation()?.let { if (lastFix == null) lastFix = it } }
+        }
         when (gesture) {
             CameraGesture.NONE -> Unit
             CameraGesture.PAN -> _following.value = false
@@ -285,7 +312,9 @@ class MapViewModel(
 
     private suspend fun showSpot(spotId: Long) {
         val spot = repository.observeSpot(spotId).first() ?: return
-        moveTo(GeoPoint(spot.latitude, spot.longitude), FOCUS_ZOOM, animate = true)
+        val target = GeoPoint(spot.latitude, spot.longitude)
+        restingCenter.value = target // no stale distance during the glide
+        moveTo(target, FOCUS_ZOOM, animate = true)
         _label.value = LabelRequest(spotId, ++requestIds)
     }
 
@@ -337,6 +366,14 @@ internal fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
     val dLat = (a.latitude - b.latitude) * metersPerDegree
     val dLon = (a.longitude - b.longitude) * metersPerDegree * cos(Math.toRadians((a.latitude + b.latitude) / 2))
     return hypot(dLat, dLon)
+}
+
+/** "8 m", "140 m", "1.2 km", "12 km": rounded to what a glance at the map needs. */
+internal fun formatDistance(meters: Double): String = when {
+    meters < 100 -> "${meters.roundToInt()} m"
+    meters < 1_000 -> "${(meters / 10).roundToInt() * 10} m"
+    meters < 10_000 -> String.format(Locale.ROOT, "%.1f km", meters / 1_000)
+    else -> "${(meters / 1_000).roundToInt()} km"
 }
 
 /** Same form as the export uses for undescribed spots, in the device's time zone. */
