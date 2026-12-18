@@ -29,9 +29,11 @@ class AddressResolverTest {
     /** Answers by latitude; [online] switches every lookup to Unavailable. */
     private class FakeLookup : AddressLookup {
         var online = true
+        var failing = false
         val asked = mutableListOf<Double>()
         override suspend fun addressAt(position: GeoPoint): AddressLookup.Result {
             synchronized(asked) { asked += position.latitude }
+            if (failing) throw IllegalStateException("geocoder broken")
             return when {
                 !online -> AddressLookup.Result.Unavailable
                 position.latitude == 0.0 -> AddressLookup.Result.NotFound
@@ -93,8 +95,22 @@ class AddressResolverTest {
         assertEquals(1, lookup.asked.size)
 
         lookup.online = true
-        resolver.onNetworkAvailable()
+        resolver.retry()
         waitFor { address(id) == "Street 7" }
+    }
+
+    @Test
+    fun aFailingLookupIsTreatedAsUnavailableAndRetriedLater() = runBlocking {
+        lookup.failing = true
+        val id = repository.createSpot(GeoPoint(3.0, 1.0))
+        val resolver = AddressResolver(repository, lookup, scope)
+
+        resolver.resolveMissing()
+        assertNull(address(id))
+
+        lookup.failing = false
+        resolver.retry()
+        waitFor { address(id) == "Street 3" }
     }
 
     @Test

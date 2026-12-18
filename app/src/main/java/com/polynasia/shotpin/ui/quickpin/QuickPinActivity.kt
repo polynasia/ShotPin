@@ -76,9 +76,7 @@ class QuickPinActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        val container = (application as ShotPinApp).container
-        container.startAddressLookup()
-        val settings = container.settings
+        val settings = (application as ShotPinApp).container.settings
         setContent {
             val accentKey by settings.accentKey.collectAsStateWithLifecycle()
             ShotPinTheme(AccentPalette.resolve(accentKey, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
@@ -93,6 +91,11 @@ class QuickPinActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as ShotPinApp).container.startAddressLookup()
+    }
+
     /** Compose state: while set (e.g. during unlocking), the window does not close by itself. */
     private var editorRequested by mutableStateOf(false)
 
@@ -101,7 +104,7 @@ class QuickPinActivity : ComponentActivity() {
         if (editorRequested) return
         editorRequested = true
         whenUnlocked {
-            startActivity(MainActivity.openSpotIntent(this, spotId))
+            MainActivity.openSpot(this, spotId)
             finish()
         }
     }

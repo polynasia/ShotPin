@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -28,7 +27,6 @@ import com.polynasia.shotpin.R
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
 import com.polynasia.shotpin.ui.common.LocalResultHost
 import com.polynasia.shotpin.ui.common.ResultHost
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
@@ -54,16 +52,8 @@ import com.polynasia.shotpin.ui.spot.SpotEditorViewModel
 import com.polynasia.shotpin.ui.theme.ShotPinTheme
 
 class MainActivity : ComponentActivity() {
-    /** Spots to open in the editor, from the quick access window ("Add description"). */
-    private val openSpotRequests = Channel<Long>(Channel.CONFLATED)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        (application as ShotPinApp).container.startAddressLookup()
-        // A recreated activity has handled its intent already; the editor is in the back stack.
-        // A task relaunched from Recents replays its root intent, which may be an old one.
-        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !fromHistory) handleOpenSpot(intent)
         // Dark only: light system-bar icons regardless of the system's light/dark setting.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -151,9 +141,10 @@ class MainActivity : ComponentActivity() {
                             SpotEditorScreen(onBack = { entry.back() })
                         }
                     }
-                    LaunchedEffect(navController) {
-                        openSpotRequests.receiveAsFlow().collect { id -> navController.navigate("$ROUTE_SPOT/$id") }
-                    }
+                    // Only while resumed: with the camera open on top, the editor that started
+                    // it must stay on top to receive the photo.
+                    val openSpotRequests = remember { container.openSpotRequests.receiveAsFlow() }
+                    CollectWhenResumed(openSpotRequests) { id -> navController.navigate("$ROUTE_SPOT/$id") }
                     // Fallback for results on screens without their own snackbar host.
                     SnackbarHost(
                         resultSnackbar,
@@ -181,25 +172,26 @@ class MainActivity : ComponentActivity() {
         BackgroundResult.PhotosFailed -> resources.getString(R.string.msg_photos_failed)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleOpenSpot(intent)
-    }
-
-    private fun handleOpenSpot(intent: Intent?) {
-        val spotId = intent?.getLongExtra(EXTRA_SPOT_ID, NO_SPOT) ?: NO_SPOT
-        if (spotId != NO_SPOT) openSpotRequests.trySend(spotId)
+    override fun onStart() {
+        super.onStart()
+        (application as ShotPinApp).container.startAddressLookup()
     }
 
     companion object {
-        private const val EXTRA_SPOT_ID = "com.polynasia.shotpin.extra.SPOT_ID"
-        private const val NO_SPOT = -1L
-
-        /** Opens the app (reusing a running instance) with the editor for [spotId] on top. */
-        fun openSpotIntent(context: Context, spotId: Long): Intent =
-            Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_SPOT_ID, spotId)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        /**
+         * Opens the app with the editor for [spotId] on top. The app's task is brought up as
+         * the launcher does it, unchanged: clearing it would close a camera opened from the
+         * editor and lose its photo. The editor opens once the app is in front again.
+         */
+        fun openSpot(context: Context, spotId: Long) {
+            (context.applicationContext as ShotPinApp).container.openSpotRequests.trySend(spotId)
+            context.startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClass(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
 
         private const val ROUTE_MAP = "map"
         private const val ROUTE_LIST = "list"

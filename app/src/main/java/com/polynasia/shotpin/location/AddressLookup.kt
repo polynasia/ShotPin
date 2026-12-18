@@ -86,6 +86,9 @@ class GeocoderAddressLookup(private val context: Context) : AddressLookup {
                         // Invalid coordinates (e.g. from a hand-edited backup): treated as "no
                         // address", so the spot is not looked up again on every start.
                         kotlin.Result.success(emptyList())
+                    } catch (e: RuntimeException) {
+                        // Uncaught on this thread it would crash the app, not reach the caller.
+                        kotlin.Result.failure(e)
                     }
                     if (continuation.isActive) continuation.resume(result)
                 }

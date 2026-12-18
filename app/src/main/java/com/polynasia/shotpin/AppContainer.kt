@@ -51,19 +51,30 @@ class AppContainer(private val context: Context) {
     private val addressLookupStarted = AtomicBoolean(false)
 
     /**
-     * Looks up missing addresses now and again whenever the device gets a network
-     * connection. Called by the activities (once per process), not by Application.onCreate:
-     * that also runs for unit tests and would open the real database file there.
+     * Looks up missing addresses now, whenever the app is opened again and whenever the
+     * device gets a network connection. Called by the activities' onStart, not by
+     * Application.onCreate: that also runs for unit tests and would open the real database
+     * file there.
      */
     fun startAddressLookup() {
-        if (!addressLookupStarted.compareAndSet(false, true)) return
+        if (!addressLookupStarted.compareAndSet(false, true)) {
+            addressResolver.retry()
+            return
+        }
         addressResolver.start()
         context.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = addressResolver.onNetworkAvailable()
+                override fun onAvailable(network: Network) = addressResolver.retry()
             },
         )
     }
+
+    /**
+     * Spot to open in the editor, from the quick access window. Handed over in the process
+     * instead of in an intent, so the app's task can be brought up unchanged (see
+     * MainActivity.openSpot).
+     */
+    val openSpotRequests = Channel<Long>(Channel.CONFLATED)
 
     /** Protects a running backup or restore from being frozen or killed in the background. */
     fun startBackupService() = BackupService.start(context)

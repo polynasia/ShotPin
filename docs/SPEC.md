@@ -46,7 +46,7 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   free text that is not shown there.
 - [done] Address: looked up once from the position (Android geocoder, needs network)
   and stored, short form "Street 1, 12345 Town". A spot saved offline gets it when the
-  device is online again (app open). Shown above the photos in the editor (selectable)
+  device is online again or the app is opened again. Shown above the photos in the editor (selectable)
   and as a line in the list.
 - [done] Edit screen: description and notes, each by text or by voice with its own mic
   (a round button in the accent color: tinted at rest, filled with a stop symbol and the

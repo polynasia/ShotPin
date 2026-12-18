@@ -89,9 +89,11 @@ Build, lint and unit tests in one run (repo root):
   location switch, precise, recent fix) used by the map and the quick access window.
 - `location/AddressLookup.kt` (Android `Geocoder`, async API on 33+, 20 s timeout) and
   `location/AddressResolver.kt`: fill `spots.address` where it is null (null = not looked
-  up, "" = nothing found). Triggered by the spots flow (new or restored spots), and on
-  `ConnectivityManager` default-network `onAvailable` (needs ACCESS_NETWORK_STATE); a
-  failed (offline) spot is skipped until the network comes back. Started by
+  up, "" = nothing found). Triggered by the spots flow (new or restored spots), and
+  `retry()` on every activity `onStart` and on `ConnectivityManager` default-network
+  `onAvailable` (needs ACCESS_NETWORK_STATE); a failed (offline) spot is skipped until the
+  next retry. Any exception of a lookup counts as "unavailable": the resolver runs in
+  `appScope` without a handler, so it would crash the app on every start. Started by
   `AppContainer.startAddressLookup()` from the activities, not `Application.onCreate`:
   that also runs in Robolectric tests and would open the real database file there.
 - `ui/quickpin/QuickPinActivity.kt`: quick access window (translucent activity, own task
@@ -102,9 +104,12 @@ Build, lint and unit tests in one run (repo root):
   `service/QuickPinTileService.kt` (`startActivityAndCollapse` with a PendingIntent on
   Android 14+, the Intent variant before; `showWhenLocked` must be in the manifest for
   SystemUI to launch it over the lock screen). The window cannot be closed while saving:
-  location access ends when it is gone. "Add description" opens
-  `MainActivity.openSpotIntent` (extra handled in `onCreate`/`onNewIntent`, navigates to
-  the editor on top of the current screen).
+  location access ends when it is gone. "Add description" calls `MainActivity.openSpot`:
+  the spot id goes through `AppContainer.openSpotRequests` (in-process, not an intent
+  extra) and the app is started with a launcher intent, which brings its task up
+  unchanged. `CLEAR_TOP` would finish a camera opened from the editor and lose the photo.
+  `MainActivity` collects the requests only while resumed and opens the editor on top of
+  the current screen.
 - `share/MapsLinks.kt`: Google Maps URL and `geo:` URI, locale-independent formatting.
 - `ui/`: Compose screens `map/`, `list/` and `spot/` (editor), navigation in `MainActivity`.
   One-shot ViewModel events are collected with `ui/common/CollectWhenResumed` (only while
@@ -185,17 +190,19 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.27: 105 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
+Last updated in 0.1.28: 106 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
-7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 4 `AddressResolverTest`),
+7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 5 `AddressResolverTest`),
 all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.28: address lookup retried whenever the app is opened and hardened against
+  unexpected errors; "Add description" no longer closes an open camera.
 - 0.1.27: compact filter chips, save time in pills of undescribed spots, results shown
   in the current screen's snackbar host, quick window closes again after a cancelled
   unlock.
