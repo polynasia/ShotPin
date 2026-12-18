@@ -38,6 +38,7 @@ import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.polynasia.shotpin.R
+import com.polynasia.shotpin.map.CameraGesture
 import com.polynasia.shotpin.map.CameraRequest
 import com.polynasia.shotpin.map.CameraView
 import com.polynasia.shotpin.map.LabelRequest
@@ -47,7 +48,6 @@ import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.map.markerHue
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 
 object GoogleMapRenderer : MapRenderer {
     @Composable
@@ -60,8 +60,10 @@ object GoogleMapRenderer : MapRenderer {
         darkStyle: Boolean,
         label: LabelRequest?,
         onMapLongClick: (GeoPoint) -> Unit,
+        onMarkerClick: () -> Unit,
         onMarkerLabelClick: (Long) -> Unit,
-        onCameraIdle: (view: CameraView, byGesture: Boolean) -> Unit,
+        onCameraGestureStart: () -> Unit,
+        onCameraIdle: (view: CameraView, gesture: CameraGesture) -> Unit,
         modifier: Modifier,
     ) {
         val context = LocalContext.current
@@ -91,6 +93,7 @@ object GoogleMapRenderer : MapRenderer {
                     val baseZoom = pending.zoom ?: current.zoom
                     (pending.target ?: current.target) to (baseZoom + camera.delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
                 }
+                is CameraRequest.Follow -> camera.target.toLatLng() to (pending.zoom ?: current.zoom)
             }
             val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
             if (camera is CameraRequest.MoveTo && !camera.animate) {
@@ -111,16 +114,31 @@ object GoogleMapRenderer : MapRenderer {
         var appliedLabel by rememberSaveable { mutableStateOf<Long?>(null) }
 
         val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
+        val currentOnGestureStart by rememberUpdatedState(onCameraGestureStart)
         LaunchedEffect(cameraState) {
-            snapshotFlow { cameraState.isMoving }
+            // Zoom when the user's gesture started. Taken when the reason turns to GESTURE, not
+            // when movement starts: a gesture stopping an animation may never let isMoving drop,
+            // and the animation's start zoom would make a plain pan look like a zoom.
+            var gestureStartZoom: Float? = null
+            var wasMoving: Boolean? = null
+            snapshotFlow { cameraState.isMoving to cameraState.cameraMoveStartedReason }
                 .distinctUntilChanged()
-                .filter { moving -> !moving }
-                .collect {
-                    val position = cameraState.position
-                    // The reason of the move that just ended; a gesture stopping an animation
-                    // starts a new move with reason GESTURE.
-                    val byGesture = cameraState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE
-                    currentOnCameraIdle(CameraView(position.target.toGeoPoint(), position.zoom), byGesture)
+                .collect { (moving, reason) ->
+                    if (moving && reason == CameraMoveStartedReason.GESTURE && gestureStartZoom == null) {
+                        gestureStartZoom = cameraState.position.zoom
+                        currentOnGestureStart()
+                    }
+                    if (!moving && wasMoving != false) {
+                        val position = cameraState.position
+                        val gesture = when (gestureStartZoom) {
+                            null -> CameraGesture.NONE
+                            position.zoom -> CameraGesture.PAN
+                            else -> CameraGesture.ZOOM
+                        }
+                        gestureStartZoom = null
+                        currentOnCameraIdle(CameraView(position.target.toGeoPoint(), position.zoom), gesture)
+                    }
+                    wasMoving = moving
                 }
         }
 
@@ -158,7 +176,12 @@ object GoogleMapRenderer : MapRenderer {
                         title = marker.title,
                         snippet = marker.snippet,
                         icon = BitmapDescriptorFactory.defaultMarker(markerHue(marker.colorArgb)),
-                        // Default click shows the label (info window); its tap opens the spot.
+                        // Default click (false) shows the label (info window) and centers the
+                        // marker; the label's tap opens the spot.
+                        onClick = {
+                            onMarkerClick()
+                            false
+                        },
                         onInfoWindowClick = { onMarkerLabelClick(marker.id) },
                     )
                     val title = mapTitle(marker.pillTitle)
@@ -175,6 +198,7 @@ object GoogleMapRenderer : MapRenderer {
                             zIndex = -1f,
                             visible = showTitles,
                             onClick = {
+                                onMarkerClick()
                                 state.showInfoWindow()
                                 true
                             },

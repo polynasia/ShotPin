@@ -10,6 +10,7 @@ import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.location.PinHere
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -43,6 +44,7 @@ class QuickPinViewModelTest {
         override suspend fun currentLocation() = current
         override suspend fun pinLocation() = current
         override suspend fun lastKnownLocation() = current
+        override fun locationUpdates() = emptyFlow<GeoPoint>()
     }
 
     private val here = GeoPoint(48.1, 11.5)

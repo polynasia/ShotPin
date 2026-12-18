@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ShotPin</string>
-    <string name="action_pin_here">Pin here</string>
-    <string name="action_pin_point">Pin point</string>
+    <string name="action_pin">Pin</string>
     <string name="action_zoom_in">Zoom in</string>
     <string name="action_zoom_out">Zoom out</string>
     <string name="action_show_road_map">Show road map</string>
@@ -17,7 +16,7 @@
     <string name="title_spots">Spots</string>
     <string name="msg_no_location">Current location not available yet</string>
     <string name="msg_location_off">Location is turned off on this device</string>
-    <string name="msg_approximate_location">\"Pin here\" needs precise location; approximate location can be off by kilometers.</string>
+    <string name="msg_approximate_location">Saving your current position needs precise location; approximate location can be off by kilometers.</string>
     <string name="msg_precise_location_denied">Precise location is off for ShotPin. Turn it on in the app settings.</string>
     <string name="action_turn_on">Turn on</string>
     <string name="action_allow">Allow</string>

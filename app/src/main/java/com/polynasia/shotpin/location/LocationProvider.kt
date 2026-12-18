@@ -5,13 +5,21 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.polynasia.shotpin.model.GeoPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,6 +44,9 @@ interface LocationSource {
 
     /** Last known location only; immediate, possibly old or null. */
     suspend fun lastKnownLocation(): GeoPoint?
+
+    /** Ongoing fixes while collected; ends at once without permission. */
+    fun locationUpdates(): Flow<GeoPoint>
 }
 
 class LocationProvider(private val context: Context) : LocationSource {
@@ -103,7 +114,40 @@ class LocationProvider(private val context: Context) : LocationSource {
         return runCatching { client.lastLocation.await() }.getOrNull()?.let { GeoPoint(it.latitude, it.longitude) }
     }
 
+    override fun locationUpdates(): Flow<GeoPoint> = callbackFlow {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            close()
+            return@callbackFlow
+        }
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, UPDATE_INTERVAL_MILLIS)
+            .setMinUpdateDistanceMeters(UPDATE_MIN_DISTANCE_METERS)
+            .build()
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.lastLocation?.let { trySend(GeoPoint(it.latitude, it.longitude)) }
+            }
+        }
+        try {
+            client.requestLocationUpdates(request, callback, Looper.getMainLooper()).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Permission revoked meanwhile, Play services missing or updating: no following,
+            // but no crash either.
+            close()
+        }
+        awaitClose { client.removeLocationUpdates(callback) }
+    }
+
     private companion object {
         const val PIN_FALLBACK_MAX_AGE_MILLIS = 2 * 60_000L
+
+        /** Enough for following on foot; the map is only visible while the screen is on. */
+        const val UPDATE_INTERVAL_MILLIS = 3_000L
+        const val UPDATE_MIN_DISTANCE_METERS = 2f
     }
 }

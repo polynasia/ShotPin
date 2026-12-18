@@ -8,6 +8,7 @@ import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.settings.AppSettings
 import com.polynasia.shotpin.location.LocationSource
+import com.polynasia.shotpin.map.CameraGesture
 import com.polynasia.shotpin.map.CameraRequest
 import com.polynasia.shotpin.map.CameraView
 import com.polynasia.shotpin.map.MapViewType
@@ -16,6 +17,8 @@ import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -60,6 +63,8 @@ class MapViewModelTest {
         }
         override suspend fun pinLocation() = current
         override suspend fun lastKnownLocation() = lastKnown
+        val updates = MutableSharedFlow<GeoPoint>(extraBufferCapacity = 8)
+        override fun locationUpdates(): Flow<GeoPoint> = updates
     }
 
     private val here = GeoPoint(48.1, 11.5)
@@ -94,18 +99,29 @@ class MapViewModelTest {
         throw AssertionError("condition not reached")
     }
 
-    @Test
-    fun pinWithoutPickedPointSavesCurrentLocation() = runTest(dispatcher) {
+    /** A ViewModel that follows the user, as after the start centering. */
+    private fun TestScope.followingViewModel(): MapViewModel {
         val vm = newViewModel()
-        vm.pin()
-        waitFor { spots().isNotEmpty() }
-        assertEquals(here, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+        vm.centerOnMyLocation()
+        runCurrent()
+        assertTrue(vm.following.value)
+        return vm
     }
 
     @Test
-    fun pinHereWithLocationSwitchedOffSavesNothing() = runTest(dispatcher) {
+    fun pinWhileFollowingSavesAFreshFix() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        val walkedOn = GeoPoint(48.1002, 11.5)
+        location.current = walkedOn // the map center may still lag behind
+        vm.pin()
+        waitFor { spots().isNotEmpty() }
+        assertEquals(walkedOn, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun pinWhileFollowingWithLocationSwitchedOffSavesNothing() = runTest(dispatcher) {
+        val vm = followingViewModel()
         location.enabled = false
-        val vm = newViewModel()
         vm.pin()
         waitFor { !vm.busy.value }
         assertEquals(MapViewModel.Event.LocationOff, vm.eventFlow.first())
@@ -113,9 +129,9 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pinHereWithApproximateLocationOnlySavesNothing() = runTest(dispatcher) {
+    fun pinWhileFollowingWithApproximateLocationOnlySavesNothing() = runTest(dispatcher) {
+        val vm = followingViewModel()
         location.precise = false
-        val vm = newViewModel()
         vm.pin()
         waitFor { !vm.busy.value }
         assertEquals(MapViewModel.Event.ApproximateOnly, vm.eventFlow.first())
@@ -123,10 +139,8 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pinHereNeverFallsBackToAnEarlierPosition() = runTest(dispatcher) {
-        val vm = newViewModel()
-        vm.centerOnMyLocation()
-        runCurrent()
+    fun pinWhileFollowingNeverFallsBackToAnEarlierPosition() = runTest(dispatcher) {
+        val vm = followingViewModel()
         location.current = null // e.g. indoors now, without any fix
 
         vm.pin()
@@ -137,15 +151,16 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pinAtCenterNeedsNeitherPreciseLocationNorTheSystemSwitch() = runTest(dispatcher) {
+    fun pinWithoutFollowingSavesTheCenterWithoutPreciseLocationOrTheSystemSwitch() = runTest(dispatcher) {
         location.precise = false
         location.enabled = false
         location.current = null
         val vm = newViewModel()
+        assertFalse(vm.following.value)
         val center = GeoPoint(47.0, 10.0)
         vm.onCameraIdle(CameraView(center, 18f))
 
-        vm.pin(atCenter = true)
+        vm.pin()
         waitFor { spots().isNotEmpty() }
 
         assertEquals(center, spots().single().let { GeoPoint(it.latitude, it.longitude) })
@@ -166,80 +181,120 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pickModeStaysAfterSavingAtCenter() = runTest(dispatcher) {
-        location.lastKnown = here
+    fun startCenteringStartsFollowing() = runTest(dispatcher) {
         val vm = newViewModel()
-        vm.onCameraIdle(CameraView(here, 17f))
-        vm.onCameraIdle(CameraView(GeoPoint(48.2, 11.5), 17f), byGesture = true)
+        assertFalse(vm.following.value)
+        vm.centerOnStart()
         runCurrent()
-        assertTrue(vm.pickMode.value)
+        assertTrue(vm.following.value)
+    }
 
-        vm.pin(atCenter = true)
+    @Test
+    fun panEndsFollowingAndSavingKeepsItOff() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        vm.onCameraIdle(CameraView(here, 19f))
+        vm.onCameraGestureStart()
+        vm.onCameraIdle(CameraView(GeoPoint(48.101, 11.5), 19f), CameraGesture.PAN)
+        assertFalse(vm.following.value)
+
+        vm.pin()
         waitFor { spots().isNotEmpty() && !vm.busy.value }
-
-        assertTrue(vm.pickMode.value)
+        assertFalse(vm.following.value)
     }
 
     @Test
-    fun gestureAwayFromOwnPositionStartsPickModeAndBackEndsIt() = runTest(dispatcher) {
-        location.lastKnown = here
-        val vm = newViewModel()
+    fun zoomGestureKeepsFollowingAndPutsTheMapBackOnTheUser() = runTest(dispatcher) {
+        val vm = followingViewModel()
         vm.onCameraIdle(CameraView(here, 19f))
-        vm.onCameraIdle(CameraView(GeoPoint(48.101, 11.5), 19f), byGesture = true)
-        runCurrent()
-        assertTrue(vm.pickMode.value)
+        vm.onCameraGestureStart()
+        // Pinch around the fingers: the own position slid off-center.
+        vm.onCameraIdle(CameraView(GeoPoint(48.1005, 11.5005), 20f), CameraGesture.ZOOM)
 
-        vm.onCameraIdle(CameraView(here, 19f), byGesture = true)
-        runCurrent()
-        assertFalse(vm.pickMode.value)
+        assertTrue(vm.following.value)
+        assertEquals(here, (vm.camera.value as CameraRequest.Follow).target)
     }
 
     @Test
-    fun drivingOffCenterWithoutAGestureKeepsPinHere() = runTest(dispatcher) {
-        location.lastKnown = GeoPoint(48.2, 11.6) // the user walked or drove on
+    fun zoomGestureWithoutFollowingLeavesTheMap() = runTest(dispatcher) {
         val vm = newViewModel()
-        vm.onCameraIdle(CameraView(here, 19f), byGesture = false)
-        vm.zoomOut()
-        vm.onCameraIdle(CameraView(here, 18f), byGesture = false)
-        runCurrent()
-        assertFalse(vm.pickMode.value)
+        vm.onCameraIdle(CameraView(here, 19f), CameraGesture.ZOOM)
+        assertFalse(vm.following.value)
+        assertEquals(null, vm.camera.value)
     }
 
     @Test
-    fun zoomGesturesNeverSwitch() = runTest(dispatcher) {
-        location.lastKnown = here
-        val vm = newViewModel()
-        vm.onCameraIdle(CameraView(here, 18f))
-        // Pinch around the fingers: own dot far off-center afterwards, still "Pin here".
-        vm.onCameraIdle(CameraView(GeoPoint(48.1005, 11.5005), 19f), byGesture = true)
-        runCurrent()
-        assertFalse(vm.pickMode.value)
-
-        vm.onMapLongClick(GeoPoint(47.0, 10.0))
-        // Pinch back onto the own position: pick mode stays as well.
-        vm.onCameraIdle(CameraView(here, 17f), byGesture = true)
-        runCurrent()
-        assertTrue(vm.pickMode.value)
-    }
-
-    @Test
-    fun gestureWithoutAKnownPositionStartsPickMode() = runTest(dispatcher) {
-        location.lastKnown = null
-        val vm = newViewModel()
+    fun followingMovesTheMapOnlyBeyondGpsJitter() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        backgroundScope.launch { vm.followLocation() }
         vm.onCameraIdle(CameraView(here, 19f))
-        vm.onCameraIdle(CameraView(here, 19f), byGesture = true)
+        val before = vm.camera.value
+
+        location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // about 1 m
         runCurrent()
-        assertTrue(vm.pickMode.value)
+        assertTrue(vm.camera.value === before)
+
+        val walkedOn = GeoPoint(48.1001, 11.5) // about 11 m
+        location.updates.tryEmit(walkedOn)
+        runCurrent()
+        // Follow keeps whatever zoom the camera has or is heading to (zoom buttons, fly-in).
+        assertEquals(walkedOn, (vm.camera.value as CameraRequest.Follow).target)
     }
 
     @Test
-    fun longPressCentersThePointKeepingZoomAndStartsPickMode() = runTest(dispatcher) {
+    fun aFixDuringTheFlyInComparesWithItsTargetNotTheOldView() = runTest(dispatcher) {
         val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f)) // saved view far away
+        backgroundScope.launch { vm.followLocation() }
+        vm.centerOnMyLocation()
+        runCurrent()
+        val flyIn = vm.camera.value as CameraRequest.MoveTo
+        assertEquals(MapViewModel.LOCATION_ZOOM, flyIn.zoom)
+
+        location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // the same place, glide still running
+        runCurrent()
+        assertTrue(vm.camera.value === flyIn)
+    }
+
+    @Test
+    fun tappingAMarkerEndsFollowing() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        vm.onMarkerClick()
+        assertFalse(vm.following.value)
+    }
+
+    @Test
+    fun followingNeverPullsTheMapFromUnderAFinger() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        backgroundScope.launch { vm.followLocation() }
+        vm.onCameraIdle(CameraView(here, 19f))
+        val before = vm.camera.value
+
+        vm.onCameraGestureStart()
+        location.updates.tryEmit(GeoPoint(48.1001, 11.5))
+        runCurrent()
+        assertTrue(vm.camera.value === before)
+    }
+
+    @Test
+    fun noFollowingMovesAfterAPan() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        backgroundScope.launch { vm.followLocation() }
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 19f), CameraGesture.PAN)
+        val before = vm.camera.value
+
+        location.updates.tryEmit(GeoPoint(48.1001, 11.5))
+        runCurrent()
+        assertTrue(vm.camera.value === before)
+    }
+
+    @Test
+    fun longPressEndsFollowingAndCentersThePointKeepingZoom() = runTest(dispatcher) {
+        val vm = followingViewModel()
         vm.onCameraIdle(CameraView(here, 16f))
         val pressed = GeoPoint(47.0, 10.0)
         vm.onMapLongClick(pressed)
 
-        assertTrue(vm.pickMode.value)
+        assertFalse(vm.following.value)
         val move = vm.camera.value as CameraRequest.MoveTo
         assertEquals(pressed, move.target)
         assertEquals(16f, move.zoom)
@@ -247,70 +302,52 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pinPointRightAfterLongPressSavesThePressedPoint() = runTest(dispatcher) {
-        val vm = newViewModel()
+    fun pinRightAfterLongPressSavesThePressedPoint() = runTest(dispatcher) {
+        val vm = followingViewModel()
         vm.onCameraIdle(CameraView(here, 17f))
         val pressed = GeoPoint(47.0, 10.0)
         vm.onMapLongClick(pressed) // the glide has not ended, no idle yet
 
-        vm.pin(atCenter = true)
+        vm.pin()
         waitFor { spots().isNotEmpty() }
 
         assertEquals(pressed, spots().single().let { GeoPoint(it.latitude, it.longitude) })
     }
 
     @Test
-    fun panWithoutPermissionDoesNotKeepPickModeAfterTheGrant() = runTest(dispatcher) {
-        location.permission = false
-        val vm = newViewModel()
-        vm.onCameraIdle(CameraView(here, 15f))
-        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true)
-        runCurrent()
-        assertFalse(vm.pickMode.value)
-
-        location.permission = true
-        vm.onLocationGranted()
-        runCurrent()
-        assertFalse(vm.pickMode.value)
-    }
-
-    @Test
-    fun startCenteringEndsPickModeFromAPanWhileWaiting() = runTest(dispatcher) {
-        location.lastKnown = here
-        location.fixDelayMillis = 2_000
-        val vm = newViewModel()
-        vm.centerOnStart()
-        runCurrent()
-        vm.onCameraIdle(CameraView(here, 15f))
-        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true)
-        runCurrent()
-        assertTrue(vm.pickMode.value)
-
-        advanceTimeBy(3_000)
-        runCurrent()
-        assertFalse(vm.pickMode.value)
-    }
-
-    @Test
-    fun myLocationEndsPickMode() = runTest(dispatcher) {
-        val vm = newViewModel()
+    fun myLocationFollowsAgain() = runTest(dispatcher) {
+        val vm = followingViewModel()
         vm.onMapLongClick(GeoPoint(47.0, 10.0))
         vm.centerOnMyLocation()
         runCurrent()
-        assertFalse(vm.pickMode.value)
+        assertTrue(vm.following.value)
         val move = vm.camera.value as CameraRequest.MoveTo
         assertEquals(here, move.target)
         assertEquals(MapViewModel.LOCATION_ZOOM, move.zoom)
     }
 
     @Test
-    fun myLocationWithoutAFixKeepsPickMode() = runTest(dispatcher) {
+    fun myLocationWithoutAFixDoesNotFollow() = runTest(dispatcher) {
         location.current = null
         val vm = newViewModel()
-        vm.onMapLongClick(GeoPoint(47.0, 10.0))
         vm.centerOnMyLocation()
         runCurrent()
-        assertTrue(vm.pickMode.value)
+        assertFalse(vm.following.value)
+    }
+
+    @Test
+    fun listFocusEndsFollowing() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        val id = repository.createSpot(GeoPoint(47.0, 10.0))
+        focus.show(id)
+        waitFor { vm.label.value != null }
+        assertFalse(vm.following.value)
+    }
+
+    @Test
+    fun distanceIsAboutRightForShortHops() {
+        assertEquals(11.1, distanceMeters(GeoPoint(48.1, 11.5), GeoPoint(48.1001, 11.5)), 0.1)
+        assertEquals(7.4, distanceMeters(GeoPoint(48.1, 11.5), GeoPoint(48.1, 11.5001)), 0.1)
     }
 
     @Test

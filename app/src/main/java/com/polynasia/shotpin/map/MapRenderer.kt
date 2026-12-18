@@ -18,6 +18,18 @@ data class MapMarker(
 /** Where the camera looks; persisted so the map starts where the user left it. */
 data class CameraView(val target: GeoPoint, val zoom: Float)
 
+/** What moved the camera before it stopped. */
+enum class CameraGesture {
+    /** Code (a camera request) or nothing at all. */
+    NONE,
+
+    /** The user's gesture, zoom unchanged. */
+    PAN,
+
+    /** The user's gesture changed the zoom (pinch, double tap, possibly with a pan). */
+    ZOOM,
+}
+
 enum class MapViewType(val key: String) {
     ROAD("road"),
     SATELLITE("satellite"),
@@ -42,6 +54,12 @@ sealed interface CameraRequest {
 
     data class MoveTo(val target: GeoPoint, val zoom: Float, val animate: Boolean, override val id: Long) : CameraRequest
     data class ZoomBy(val delta: Float, override val id: Long) : CameraRequest
+
+    /**
+     * Keeps the user under the center while following: animated, at the zoom the camera has
+     * or is heading to, so it neither undoes a running zoom nor a fly-in.
+     */
+    data class Follow(val target: GeoPoint, override val id: Long) : CameraRequest
 }
 
 /** One-shot request to show a marker's label, e.g. after jumping to a spot from the list. */
@@ -61,10 +79,14 @@ interface MapRenderer {
         darkStyle: Boolean,
         label: LabelRequest?,
         onMapLongClick: (GeoPoint) -> Unit,
+        /** A marker (or its title pill) was tapped; this shows its label. */
+        onMarkerClick: () -> Unit,
         /** The marker's label was tapped (first tap on a marker only shows the label). */
         onMarkerLabelClick: (Long) -> Unit,
-        /** The camera stopped moving; byGesture if the user's own gesture moved it. */
-        onCameraIdle: (view: CameraView, byGesture: Boolean) -> Unit,
+        /** The user's own gesture started moving the camera. */
+        onCameraGestureStart: () -> Unit,
+        /** The camera stopped moving. */
+        onCameraIdle: (view: CameraView, gesture: CameraGesture) -> Unit,
         modifier: Modifier,
     )
 }

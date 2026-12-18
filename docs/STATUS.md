@@ -71,14 +71,16 @@ Build, lint and unit tests in one run (repo root):
   line `SHA1`); details in `README.md`.
 
 ## Code map
-- `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `CameraRequest` move/zoom,
-  `CameraView`, `MapViewType`, `LabelRequest`, long press, label click, camera idle with
-  "moved by gesture"); `map/google/GoogleMapRenderer.kt` is the only Google Maps code
-  (gesture = `cameraMoveStartedReason` of the move that just ended). Provider choice:
-  `AppContainer.mapRenderer`.
-- `ui/map/MapViewModel.kt`: pick mode (decided on gesture idles without zoom change against the last known
-  location via `ui/map/PickMode`: Web Mercator distance in dp against the crosshair radius
-  `RING_DP`, which the screen's crosshair overlay also draws), pin at center or here, start centering (once; cancelled by a list
+- `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `CameraRequest` move/zoom/
+  follow, `CameraView`, `MapViewType`, `LabelRequest`, long press, marker and label click,
+  gesture start, camera idle with `CameraGesture` none/pan/zoom); `map/google/GoogleMapRenderer.kt`
+  is the only Google Maps code. Pan vs. zoom: the zoom when the move reason turns GESTURE
+  against the zoom at idle (a gesture stopping an animation may never let `isMoving` drop).
+  `Follow` keeps the zoom the camera has or is heading to (pending animation). Provider
+  choice: `AppContainer.mapRenderer`.
+- `ui/map/MapViewModel.kt`: following (`LocationSource.locationUpdates`, collected by the
+  screen only while started; pan/zoom told apart by the renderer from the zoom at the moment
+  the move reason turns to GESTURE, see `CameraGesture`), pin at a fresh fix or the center, start centering (once; cancelled by a list
   focus; "no saved view" decided at creation because the map saves its first idle view at
   once), list focus via `ui/map/MapFocus` (app-wide conflated channel), zoom, map type.
   `GoogleMapRenderer` keeps the target of a running animation so quick zoom taps add up
@@ -135,7 +137,7 @@ Build, lint and unit tests in one run (repo root):
   showing there is dismissed when the screen goes. The map centers on the user
   once per `MapViewModel`; `GoogleMapRenderer` saves the last applied camera request id so
   returning to the map keeps the user's position. A permanently denied permission offers
-  the app settings. "Pin here" refuses with a hint when the system location switch is off
+  the app settings. "Pin" while following refuses with a hint when the system location switch is off
   or only approximate location is granted (Android 12+ blurs it by kilometers; "Allow"
   re-requests and Android offers the upgrade to precise). Without a fresh fix it uses the
   system's last known location only if it is at most 2 minutes old
@@ -201,7 +203,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.33: 119 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 24 `MapViewModelTest`, 4 `PickModeTest`,
+Last updated in 0.1.34: 119 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 28 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
@@ -212,6 +214,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.34: the map follows the user until they pan; one "Pin" button; red crosshair.
 - 0.1.33: zoom gestures no longer switch between "Pin here" and "Pin point".
 - 0.1.32: crosshair always visible in fixed magenta; "Pin point" as soon as the own dot is
   outside it.

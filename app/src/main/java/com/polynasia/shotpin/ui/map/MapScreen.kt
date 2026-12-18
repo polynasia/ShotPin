@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
@@ -58,6 +57,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polynasia.shotpin.BuildConfig
@@ -87,7 +88,7 @@ fun MapScreen(
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val camera by viewModel.camera.collectAsStateWithLifecycle()
     val label by viewModel.label.collectAsStateWithLifecycle()
-    val pickMode by viewModel.pickMode.collectAsStateWithLifecycle()
+    val following by viewModel.following.collectAsStateWithLifecycle()
     val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val noDescription = stringResource(R.string.label_no_description)
@@ -99,16 +100,23 @@ fun MapScreen(
     ShowResultsIn(snackbar)
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
-    // Without permission there is no "here", so the map center is always the target.
-    val pointMode = pickMode || !hasPermission
     val haptics = LocalHapticFeedback.current
-    var lastPointMode by remember { mutableStateOf(pointMode) }
-    LaunchedEffect(pointMode) {
-        // Only real switches, not the first composition or a return to the map.
-        if (pointMode != lastPointMode) {
-            lastPointMode = pointMode
-            haptics.performHapticFeedback(if (pointMode) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+    var lastFollowing by remember { mutableStateOf(following) }
+    LaunchedEffect(following) {
+        if (following == lastFollowing) return@LaunchedEffect // first composition, back to the map
+        lastFollowing = following
+        // The first start of following after the app opens is expected; no buzz for it.
+        // Kept in the ViewModel: this composition is rebuilt after each trip to the editor.
+        if (following && !viewModel.followedBefore) {
+            viewModel.followedBefore = true
+            return@LaunchedEffect
         }
+        haptics.performHapticFeedback(if (following) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(hasPermission) {
+        // Location updates only while the map is visible, to spare the battery.
+        if (hasPermission) lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followLocation() }
     }
 
     val context = LocalContext.current
@@ -224,20 +232,16 @@ fun MapScreen(
                     Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
                 }
                 ExtendedFloatingActionButton(
-                    // The map center needs no location permission; the current position does.
-                    onClick = { viewModel.pin(atCenter = pointMode) },
+                    onClick = viewModel::pin,
                     icon = {
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(
-                                if (pointMode) Icons.Filled.FilterCenterFocus else Icons.Filled.AddLocationAlt,
-                                contentDescription = null,
-                            )
+                            Icon(Icons.Filled.AddLocationAlt, contentDescription = null)
                         }
                     },
                     text = {
-                        Text(stringResource(if (pointMode) R.string.action_pin_point else R.string.action_pin_here))
+                        Text(stringResource(R.string.action_pin))
                     },
                 )
             }
@@ -254,10 +258,12 @@ fun MapScreen(
                 label = label,
                 onMapLongClick = viewModel::onMapLongClick,
                 onMarkerLabelClick = onOpenSpot,
+                onCameraGestureStart = viewModel::onCameraGestureStart,
+                onMarkerClick = viewModel::onMarkerClick,
                 onCameraIdle = viewModel::onCameraIdle,
                 modifier = Modifier.fillMaxSize(),
             )
-            Crosshair(active = pointMode, Modifier.align(Alignment.Center))
+            Crosshair(Modifier.align(Alignment.Center))
             Column(Modifier.fillMaxWidth()) {
                 CategoryFilterRow(
                     categories = categories,
@@ -293,26 +299,24 @@ private val LOCATION_PERMISSIONS =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 /**
- * Marks the map center; pale while "Pin here" applies (the user's dot is inside it), solid
- * when "Pin point" saves it. A fixed magenta, not the theme accent: an accent such as green
- * vanishes on fields and forests, and magenta hardly occurs on maps or satellite images.
- * Draws only, so the map keeps all gestures.
+ * Marks the map center, which "Pin" saves unless the map follows the user. A fixed red, not
+ * the theme accent: an accent such as green vanishes on fields and forests. Draws only, so
+ * the map keeps all gestures.
  */
 @Composable
-private fun Crosshair(active: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier.size((PickMode.RING_DP * 2 + 8).dp)) {
+private fun Crosshair(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(48.dp)) {
         val c = center
         val gap = 6.dp.toPx()
-        val arm = PickMode.RING_DP.dp.toPx()
-        val color = if (active) CROSSHAIR else CROSSHAIR.copy(alpha = 0.55f)
+        val arm = 20.dp.toPx()
         listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)).forEach { d ->
-            drawLine(color, c + d * gap, c + d * arm, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(CROSSHAIR, c + d * gap, c + d * arm, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
         }
-        drawCircle(color, radius = 2.dp.toPx(), center = c)
+        drawCircle(CROSSHAIR, radius = 2.dp.toPx(), center = c)
     }
 }
 
-private val CROSSHAIR = Color(0xFFFF2E93)
+private val CROSSHAIR = Color(0xFFFF1744)
 
 @Composable
 private fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}) {

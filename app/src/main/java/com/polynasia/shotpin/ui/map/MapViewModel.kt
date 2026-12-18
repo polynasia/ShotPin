@@ -11,6 +11,7 @@ import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.data.settings.AppSettings
 import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.location.PinHere
+import com.polynasia.shotpin.map.CameraGesture
 import com.polynasia.shotpin.map.CameraRequest
 import com.polynasia.shotpin.map.CameraView
 import com.polynasia.shotpin.map.LabelRequest
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.random.Random
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -89,17 +92,30 @@ class MapViewModel(
     val label: StateFlow<LabelRequest?> = _label.asStateFlow()
 
     /**
-     * The user moved the map so their dot is outside the crosshair: "pin" saves the map
-     * center. Only a gesture (or a long press) switches it on, so the own dot drifting
-     * off-center while walking does not. Without location permission the screen treats it as
-     * on regardless.
+     * The map keeps the user's position under the crosshair; "pin" then saves a fresh fix.
+     * On after the start centering and "My location"; off once the user pans, long-presses or
+     * jumps to a spot from the list, and "pin" saves the map center. Never on without permission.
      */
-    private val _pickMode = MutableStateFlow(false)
-    val pickMode: StateFlow<Boolean> = _pickMode.asStateFlow()
+    private val _following = MutableStateFlow(false)
+    val following: StateFlow<Boolean> = _following.asStateFlow()
 
     /** Map center as of the last time the camera stopped. */
     private var lastView: CameraView = initialView
-    private var pickJob: Job? = null
+
+    /** Newest fix from the location updates, to re-center after a zoom gesture. */
+    private var lastFix: GeoPoint? = null
+
+    /**
+     * Where following last put the map. Not [lastView]: that only changes once the camera
+     * stops, so a fix arriving during the fly-in would compare against the old place.
+     */
+    private var followTarget: GeoPoint? = null
+
+    /** Haptics on start/end of following, but not for the very first start (screen-owned). */
+    var followedBefore = false
+
+    /** A gesture is moving the map: following must not pull the map from under the finger. */
+    private var gestureActive = false
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -124,6 +140,7 @@ class MapViewModel(
                 // Before any suspension: a slow start fix must not pull the camera away again.
                 centeredOnStart = true
                 startJob?.cancel()
+                _following.value = false
                 showSpot(spotId)
             }
         }
@@ -155,15 +172,14 @@ class MapViewModel(
                 location.lastKnownLocation()?.let { moveTo(it, LOCATION_ZOOM, animate = false) }
             }
             val fresh = location.currentLocation() ?: return@launch
-            // The map goes to the user, so a pan made while waiting (or before a first grant,
-            // when no position was known) must not leave the crosshair over their own dot.
-            pickJob?.cancel()
-            _pickMode.value = false
+            lastFix = fresh
+            followTarget = fresh
+            _following.value = true
             moveTo(fresh, LOCATION_ZOOM, animate = true)
         }
     }
 
-    /** "My location": back to the user's position, which also ends pick mode. */
+    /** "My location": back to the user's position, which the map then follows again. */
     fun centerOnMyLocation() {
         centeredOnStart = true // any centering counts, e.g. right after a permission grant
         viewModelScope.launch {
@@ -175,18 +191,17 @@ class MapViewModel(
                 events.send(Event.NoLocation)
                 return@launch
             }
-            // Only once the map really goes back; on failure the crosshair stays usable.
-            pickJob?.cancel()
-            _pickMode.value = false
+            lastFix = current
+            followTarget = current
+            _following.value = true
             moveTo(current, LOCATION_ZOOM, animate = true)
         }
     }
 
     /** Long press: brings the pressed point under the crosshair, keeping the zoom. */
     fun onMapLongClick(point: GeoPoint) {
-        pickJob?.cancel()
-        _pickMode.value = true
-        // "Pin point" right away, during the glide, must save the pressed point.
+        _following.value = false
+        // "Pin" right away, during the glide, must save the pressed point.
         lastView = CameraView(point, lastView.zoom)
         moveTo(point, lastView.zoom, animate = true)
     }
@@ -197,36 +212,55 @@ class MapViewModel(
 
     fun cycleViewType() = settings.setMapViewType(viewType.value.next())
 
+    fun onCameraGestureStart() {
+        gestureActive = true
+    }
+
+    /** Showing a marker's label: following would slide it off the screen with the next fix. */
+    fun onMarkerClick() {
+        _following.value = false
+    }
+
     /**
-     * The camera stopped. After a pan, pick mode follows whether the user's position lies
-     * outside the crosshair; an unknown position counts as away. Programmatic moves (zoom
-     * buttons, jumps from the list) and zoom gestures leave it as it is: pinch and double tap
-     * zoom around the fingers, so the own dot slides out of the crosshair although the user
-     * only wanted a closer look.
+     * The camera stopped. A pan ends following. A zoom gesture does not: pinch and double tap
+     * zoom around the fingers, so the map is put back on the user, who only wanted a closer
+     * look.
      */
-    fun onCameraIdle(view: CameraView, byGesture: Boolean = false) {
+    fun onCameraIdle(view: CameraView, gesture: CameraGesture = CameraGesture.NONE) {
         settings.saveCameraView(view)
-        val zoomed = view.zoom != lastView.zoom
         lastView = view
-        // Without permission the screen treats it as "Pin point" anyway; deciding here would only
-        // leave pick mode on after a later grant.
-        if (!byGesture || zoomed || !location.hasPermission()) return
-        pickJob?.cancel()
-        pickJob = viewModelScope.launch {
-            val own = location.lastKnownLocation()
-            _pickMode.value = own == null || PickMode.isAway(view.target, own, view.zoom)
+        gestureActive = false
+        when (gesture) {
+            CameraGesture.NONE -> Unit
+            CameraGesture.PAN -> _following.value = false
+            CameraGesture.ZOOM -> if (_following.value) lastFix?.let(::follow)
         }
     }
 
     /**
-     * Saves a spot right away: at the map center if [atCenter] ("Pin point"), else at the
-     * current location. The editor then opens for details; the map and pick mode stay, so
-     * several spots nearby can follow. "Pin here" needs precise location with the system
-     * switch on, and never uses a position older than about two minutes.
+     * Keeps the map on the user while following; collect while the map is visible. Small
+     * moves are ignored, so GPS jitter at high zoom does not make the map twitch.
      */
-    fun pin(atCenter: Boolean = false) {
+    suspend fun followLocation() {
+        location.locationUpdates().collect { fix ->
+            lastFix = fix
+            val shown = followTarget ?: lastView.target
+            if (_following.value && !gestureActive && distanceMeters(fix, shown) > FOLLOW_MIN_METERS) {
+                follow(fix)
+            }
+        }
+    }
+
+    /**
+     * Saves a spot right away: while following at a fresh fix (the map center may lag behind
+     * the user), else at the map center. The editor then opens for details; the map stays, so
+     * several spots nearby can follow. A fix needs precise location with the system switch on,
+     * and is never older than about two minutes.
+     */
+    fun pin() {
         if (_busy.value) return
         val center = lastView.target
+        val atCenter = !_following.value
         viewModelScope.launch {
             _busy.value = true
             try {
@@ -259,6 +293,11 @@ class MapViewModel(
         _camera.value = CameraRequest.MoveTo(target, zoom, animate, ++requestIds)
     }
 
+    private fun follow(target: GeoPoint) {
+        followTarget = target
+        _camera.value = CameraRequest.Follow(target, ++requestIds)
+    }
+
     private fun zoomBy(delta: Float) {
         _camera.value = CameraRequest.ZoomBy(delta, ++requestIds)
     }
@@ -267,6 +306,9 @@ class MapViewModel(
         /** App start and "My location": close enough to place a pin precisely. */
         const val LOCATION_ZOOM = 19f
         const val FOCUS_ZOOM = 17f
+
+        /** Following ignores smaller moves of the fix (GPS jitter). */
+        const val FOLLOW_MIN_METERS = 3.0
 
         /** Germany as a whole, for the very first start without a known position. */
         val OVERVIEW = CameraView(GeoPoint(51.16, 10.45), 5.5f)
@@ -284,6 +326,14 @@ class MapViewModel(
             }
         }
     }
+}
+
+/** Short distances only (equirectangular); exact enough for the follow threshold. */
+internal fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
+    val metersPerDegree = 111_320.0
+    val dLat = (a.latitude - b.latitude) * metersPerDegree
+    val dLon = (a.longitude - b.longitude) * metersPerDegree * cos(Math.toRadians((a.latitude + b.latitude) / 2))
+    return hypot(dLat, dLon)
 }
 
 /** Same form as the export uses for undescribed spots, in the device's time zone. */

@@ -10,19 +10,17 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] Starts at the last viewed area and then glides to the current location at zoom
   level 19 (once per app start). First start: last known device position, else an overview of Germany.
   Location permission is requested on first start.
-- [done] "Pin here" saves a spot at the current position immediately, then opens it for
-  details; going back right away keeps it as it is. It needs precise location and the
-  system location switch on; otherwise a hint offers "Allow" or "Turn on" and nothing is
-  saved.
-- [done] A crosshair (fixed magenta) always marks the map center. Pick mode: once the user's
-  own pan gesture leaves their position outside the crosshair (more than 20 dp from
-  the center, or the position is unknown), the crosshair turns solid and the button turns
-  into "Pin point" (crosshair icon), saving the center; otherwise the crosshair is pale and
-  "Pin here" saves the GPS position. Walking off-center, zoom gestures (pinch, double tap;
-  they zoom around the fingers), zoom buttons and jumps from the list do not switch. Panning back onto the own dot or "My location" switches back to
-  "Pin here"; saving keeps the map and the mode. Each switch gives a short vibration. Long
-  press glides the map to the pressed point (same zoom) and turns pick mode on. Without
-  location permission it is always "Pin point".
+- [done] A crosshair (fixed red) always marks the map center, and one button "Pin" saves a
+  spot at once, then opens it for details; going back right away keeps it as it is.
+- [done] Following: after the start centering and "My location" the map keeps the user's
+  position under the crosshair (it moves only for changes over about 3 m, so GPS jitter
+  does not make it twitch). While following, "Pin" saves a fresh fix; that needs precise
+  location and the system location switch on, otherwise a hint offers "Allow" or "Turn on"
+  and nothing is saved. Panning, a long press (glides the map to the pressed point, same
+  zoom), tapping a marker (its label would slide away) or a jump from the list end following, and "Pin" then saves the map center (no
+  location permission needed). Zoom gestures (pinch, double tap) keep following and put the
+  map back on the user. Start and end of following (except the first start) give a short
+  vibration. Without location permission the map never follows.
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
@@ -41,7 +39,7 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] Opens a small window instead of the map: "Saving spot here…" (cannot be closed
   meanwhile, at most about 10 seconds), then "Spot saved" with "Add description" (opens the
   editor) and "Done"; closes by itself after 5 seconds. On the lock screen, actions that
-  leave the window ask to unlock first. Same rules as "Pin here" (precise location,
+  leave the window ask to unlock first. Same rules as "Pin" while following (precise location,
   location switch on, no stale position); on failure the window says why and offers
   "Allow", "Turn on" or "Try again".
 
