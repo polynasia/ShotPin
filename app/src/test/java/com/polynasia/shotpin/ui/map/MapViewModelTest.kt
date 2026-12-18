@@ -226,6 +226,7 @@ class MapViewModelTest {
     fun followingMovesTheMapOnlyBeyondGpsJitter() = runTest(dispatcher) {
         val vm = followingViewModel()
         backgroundScope.launch { vm.followLocation() }
+        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
         vm.onCameraIdle(CameraView(here, 19f))
         val before = vm.camera.value
 
@@ -245,6 +246,7 @@ class MapViewModelTest {
         val vm = newViewModel()
         vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f)) // saved view far away
         backgroundScope.launch { vm.followLocation() }
+        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
         vm.centerOnMyLocation()
         runCurrent()
         val flyIn = vm.camera.value as CameraRequest.MoveTo
@@ -253,6 +255,25 @@ class MapViewModelTest {
         location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // the same place, glide still running
         runCurrent()
         assertTrue(vm.camera.value === flyIn)
+    }
+
+    @Test
+    fun stopFollowingKeepsTheMapAndPinsTheCenter() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        backgroundScope.launch { vm.followLocation() }
+        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
+        vm.onCameraIdle(CameraView(here, 19f))
+        val before = vm.camera.value
+
+        vm.stopFollowing()
+        assertFalse(vm.following.value)
+        location.updates.tryEmit(GeoPoint(48.1001, 11.5)) // walked on
+        runCurrent()
+        assertTrue(vm.camera.value === before)
+
+        vm.pin()
+        waitFor { spots().isNotEmpty() }
+        assertEquals(here, spots().single().let { GeoPoint(it.latitude, it.longitude) })
     }
 
     @Test
@@ -266,6 +287,7 @@ class MapViewModelTest {
     fun followingNeverPullsTheMapFromUnderAFinger() = runTest(dispatcher) {
         val vm = followingViewModel()
         backgroundScope.launch { vm.followLocation() }
+        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
         vm.onCameraIdle(CameraView(here, 19f))
         val before = vm.camera.value
 
@@ -279,6 +301,7 @@ class MapViewModelTest {
     fun noFollowingMovesAfterAPan() = runTest(dispatcher) {
         val vm = followingViewModel()
         backgroundScope.launch { vm.followLocation() }
+        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
         vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 19f), CameraGesture.PAN)
         val before = vm.camera.value
 

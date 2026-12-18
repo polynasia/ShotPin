@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationDisabled
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Settings
@@ -225,11 +227,18 @@ fun MapScreen(
                 SmallFloatingActionButton(onClick = viewModel::zoomOut) {
                     Icon(Icons.Filled.Remove, stringResource(R.string.action_zoom_out))
                 }
-                SmallFloatingActionButton(
-                    onClick = { if (hasPermission) viewModel.centerOnMyLocation() else requestPermission() },
-                    modifier = Modifier.padding(top = 16.dp),
-                ) {
-                    Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
+                // Right-aligned row: "My location" keeps its place when the stop button comes and goes.
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (following) {
+                        SmallFloatingActionButton(onClick = viewModel::stopFollowing) {
+                            Icon(Icons.Filled.LocationDisabled, stringResource(R.string.action_stop_following))
+                        }
+                    }
+                    SmallFloatingActionButton(
+                        onClick = { if (hasPermission) viewModel.centerOnMyLocation() else requestPermission() },
+                    ) {
+                        Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
+                    }
                 }
                 ExtendedFloatingActionButton(
                     onClick = viewModel::pin,

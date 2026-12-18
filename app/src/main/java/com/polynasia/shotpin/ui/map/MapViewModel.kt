@@ -216,6 +216,11 @@ class MapViewModel(
         gestureActive = true
     }
 
+    /** The map stays where it is; "My location" follows again. */
+    fun stopFollowing() {
+        _following.value = false
+    }
+
     /** Showing a marker's label: following would slide it off the screen with the next fix. */
     fun onMarkerClick() {
         _following.value = false
