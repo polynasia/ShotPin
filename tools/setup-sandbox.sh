@@ -26,4 +26,20 @@ touch "$props"
 grep -q '^sdk.dir=' "$props" || echo "sdk.dir=$SDK_DIR" >> "$props"
 grep -q '^MAPS_API_KEY=' "$props" || echo "MAPS_API_KEY=" >> "$props"
 
+# Sandbox only (user-level Gradle files, not the repo): Maven Central throttles the sandbox
+# with HTTP 429, so Google's official mirror of it is tried first; Maven Central stays as
+# fallback for artifacts the mirror does not have yet. Android Studio builds never see this.
+MIRROR="https://maven-central.storage-download.googleapis.com/maven2/"
+mkdir -p "$HOME/.gradle/init.d"
+cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<EOF
+// Written by tools/setup-sandbox.sh of ShotPin.
+beforeSettings { settings ->
+    settings.pluginManagement.repositories { maven { url = "$MIRROR" } }
+    settings.dependencyResolutionManagement.repositories { maven { url = "$MIRROR" } }
+}
+EOF
+gradle_props="$HOME/.gradle/gradle.properties"
+touch "$gradle_props"
+grep -q '^robolectricRepoUrl=' "$gradle_props" || echo "robolectricRepoUrl=$MIRROR" >> "$gradle_props"
+
 echo "Android SDK ready in $SDK_DIR"

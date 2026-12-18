@@ -8,7 +8,9 @@ Current technical state. Behaviour and scope: `docs/SPEC.md`.
 - Android SDK: platform `android-37.2`, build-tools `36.0.0`, platform-tools.
 - Gradle via wrapper (`gradle/wrapper/gradle-wrapper.properties`, checksum pinned).
 - Network: Google Maven, Maven Central, `services.gradle.org` and `downloads.gradle.org`
-  must be reachable. The Gradle Plugin Portal is not needed and not used.
+  must be reachable; in the sandbox also `maven-central.storage-download.googleapis.com`
+  (allowed in the owner's claude.ai settings). The Gradle Plugin Portal is not needed and
+  not used.
 
 ### Sandbox setup
 ```
@@ -16,15 +18,21 @@ Current technical state. Behaviour and scope: `docs/SPEC.md`.
 ```
 Installs the SDK to `/opt/android-sdk` (or `$ANDROID_HOME`) and adds `sdk.dir` and an
 empty `MAPS_API_KEY` to `local.properties` if missing. Safe to repeat.
+Maven Central throttles the sandbox with HTTP 429, at times for hours, so the script also
+puts Google's Maven Central mirror first, in user-level files only:
+`~/.gradle/init.d/maven-central-mirror.gradle` (plugins and dependencies; Maven Central
+stays as fallback for anything not mirrored yet) and `robolectricRepoUrl` in
+`~/.gradle/gradle.properties` (Robolectric's runtime jars). A blocked mirror would fail
+the build, not be skipped.
 
 ## Commands
 Build, lint and unit tests in one run (repo root):
 ```
 ./gradlew --no-daemon --max-workers=1 assembleDebug lintDebug testDebugUnitTest
 ```
-- `--max-workers=1` keeps parallel downloads low: Maven Central answers bursts from the
-  sandbox with HTTP 429. If the run still fails with "429 Too Many Requests", wait
-  ~30 s and run the same command again; downloads already done stay cached.
+- `--max-workers=1` keeps parallel downloads low. If a run still fails with "429 Too Many
+  Requests", check that the mirror from the setup is in place (`repo1.maven.org` is
+  throttled the same way as `repo.maven.apache.org`).
 - Warnings are errors: Kotlin `allWarningsAsErrors`, lint `warningsAsErrors`. Lint checks
   that only report newer versions or API levels are disabled in `app/build.gradle.kts`.
 - APK: `app/build/outputs/apk/debug/app-debug.apk`.
@@ -41,9 +49,8 @@ Build, lint and unit tests in one run (repo root):
   These are tested by the owner on his phone and reported as "not tested" here.
 - Unit tests use Robolectric for Room (in-memory database) and plain JUnit for logic.
   On first run Robolectric downloads its Android runtime jar (~220 MB) into
-  `~/.m2/repository`; `app/build.gradle.kts` points it at `repo.maven.apache.org`
-  because its default host is blocked in the sandbox. A failure "Failed to fetch maven
-  artifact ... 429" is throttling: wait and run the command again.
+  `~/.m2/repository`, from the Gradle property `robolectricRepoUrl` (sandbox: the mirror),
+  else `repo.maven.apache.org`.
 
 ## Versions and dependencies
 - Version source: `app/build.gradle.kts`, `defaultConfig` (`versionName`, `versionCode`).
@@ -205,6 +212,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.31: sandbox builds use Google's Maven Central mirror.
 - 0.1.30: crosshair pick mode replaces the long-press ring.
 - 0.1.29: at most one hung address lookup on Android 10 to 12.
 - 0.1.28: address lookup retried whenever the app is opened and hardened against

@@ -25,8 +25,8 @@ android {
         applicationId = "com.polynasia.shotpin"
         minSdk = 29
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.1.30"
+        versionCode = 32
+        versionName = "0.1.31"
 
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("boolean", "HAS_MAPS_API_KEY", mapsApiKey.isNotEmpty().toString())
@@ -51,9 +51,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            // Robolectric fetches its Android runtime jars itself; repo1.maven.org (its
-            // default) is blocked in the build sandbox, this mirror of Maven Central is not.
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // Robolectric fetches its Android runtime jars itself, by default from
+            // repo1.maven.org; the sandbox sets robolectricRepoUrl to a mirror because Maven
+            // Central throttles it.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                providers.gradleProperty("robolectricRepoUrl").getOrElse("https://repo.maven.apache.org/maven2"),
+            )
         }
     }
 
