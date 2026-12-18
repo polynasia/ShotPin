@@ -22,17 +22,17 @@ class PickModeTest {
     }
 
     @Test
-    fun awayOnlyBeyondAQuarterOfTheShortSide() {
+    fun awayAsSoonAsTheOwnDotLeavesTheCrosshair() {
         val center = GeoPoint(48.1, 11.5)
-        // At zoom 19, 0.0002° of longitude is about 75 dp on screen (x is linear in Mercator).
-        val near = GeoPoint(48.1, 11.5002)
-        assertFalse(PickMode.isAway(center, near, 19f, mapShortSideDp = 400f))
-        assertTrue(PickMode.isAway(center, near, 19f, mapShortSideDp = 280f))
+        // At zoom 19, 0.00005° of longitude is about 19 dp on screen (inside the 20 dp ring),
+        // 0.0001° about 37 dp (outside it).
+        assertFalse(PickMode.isAway(center, GeoPoint(48.1, 11.50005), 19f))
+        assertTrue(PickMode.isAway(center, GeoPoint(48.1, 11.5001), 19f))
     }
 
     @Test
     fun theSamePointIsNeverAway() {
         val p = GeoPoint(48.1, 11.5)
-        assertFalse(PickMode.isAway(p, p, 21f, mapShortSideDp = 0f))
+        assertFalse(PickMode.isAway(p, p, 21f))
     }
 }

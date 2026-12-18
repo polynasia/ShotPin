@@ -6,7 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,14 +100,14 @@ fun MapScreen(
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     // Without permission there is no "here", so the map center is always the target.
-    val crosshair = pickMode || !hasPermission
+    val pointMode = pickMode || !hasPermission
     val haptics = LocalHapticFeedback.current
-    var lastCrosshair by remember { mutableStateOf(crosshair) }
-    LaunchedEffect(crosshair) {
+    var lastPointMode by remember { mutableStateOf(pointMode) }
+    LaunchedEffect(pointMode) {
         // Only real switches, not the first composition or a return to the map.
-        if (crosshair != lastCrosshair) {
-            lastCrosshair = crosshair
-            haptics.performHapticFeedback(if (crosshair) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        if (pointMode != lastPointMode) {
+            lastPointMode = pointMode
+            haptics.performHapticFeedback(if (pointMode) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         }
     }
 
@@ -225,26 +225,25 @@ fun MapScreen(
                 }
                 ExtendedFloatingActionButton(
                     // The map center needs no location permission; the current position does.
-                    onClick = { viewModel.pin(atCenter = crosshair) },
+                    onClick = { viewModel.pin(atCenter = pointMode) },
                     icon = {
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(
-                                if (crosshair) Icons.Filled.FilterCenterFocus else Icons.Filled.AddLocationAlt,
+                                if (pointMode) Icons.Filled.FilterCenterFocus else Icons.Filled.AddLocationAlt,
                                 contentDescription = null,
                             )
                         }
                     },
                     text = {
-                        Text(stringResource(if (crosshair) R.string.action_pin_point else R.string.action_pin_here))
+                        Text(stringResource(if (pointMode) R.string.action_pin_point else R.string.action_pin_here))
                     },
                 )
             }
         },
     ) { padding ->
-        BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
-            val shortSideDp = minOf(maxWidth, maxHeight).value
+        Box(Modifier.padding(padding).fillMaxSize()) {
             mapRenderer.Map(
                 markers = labeledMarkers,
                 camera = camera,
@@ -255,12 +254,10 @@ fun MapScreen(
                 label = label,
                 onMapLongClick = viewModel::onMapLongClick,
                 onMarkerLabelClick = onOpenSpot,
-                onCameraIdle = { view, byGesture -> viewModel.onCameraIdle(view, byGesture, shortSideDp) },
+                onCameraIdle = viewModel::onCameraIdle,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (crosshair) {
-                Crosshair(MaterialTheme.colorScheme.primary, Modifier.align(Alignment.Center))
-            }
+            Crosshair(active = pointMode, Modifier.align(Alignment.Center))
             Column(Modifier.fillMaxWidth()) {
                 CategoryFilterRow(
                     categories = categories,
@@ -295,26 +292,27 @@ private fun viewTypeAction(next: MapViewType): Int = when (next) {
 private val LOCATION_PERMISSIONS =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
-/** Marks the map center, the point "Pin point" saves. Draws only, so the map keeps all gestures. */
+/**
+ * Marks the map center; pale while "Pin here" applies (the user's dot is inside it), solid
+ * when "Pin point" saves it. A fixed magenta, not the theme accent: an accent such as green
+ * vanishes on fields and forests, and magenta hardly occurs on maps or satellite images.
+ * Draws only, so the map keeps all gestures.
+ */
 @Composable
-private fun Crosshair(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(48.dp)) {
+private fun Crosshair(active: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size((PickMode.RING_DP * 2 + 8).dp)) {
         val c = center
         val gap = 6.dp.toPx()
-        val arm = 20.dp.toPx()
-        val arms = listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f))
-        // A dark outline under the accent keeps it visible on bright satellite images.
-        listOf(OUTLINE to 4.dp.toPx(), color to 2.dp.toPx()).forEach { (stroke, width) ->
-            arms.forEach { d ->
-                drawLine(stroke, c + d * gap, c + d * arm, strokeWidth = width, cap = StrokeCap.Round)
-            }
+        val arm = PickMode.RING_DP.dp.toPx()
+        val color = if (active) CROSSHAIR else CROSSHAIR.copy(alpha = 0.55f)
+        listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)).forEach { d ->
+            drawLine(color, c + d * gap, c + d * arm, strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
         }
-        drawCircle(OUTLINE, radius = 3.dp.toPx(), center = c)
         drawCircle(color, radius = 2.dp.toPx(), center = c)
     }
 }
 
-private val OUTLINE = Color.Black.copy(alpha = 0.6f)
+private val CROSSHAIR = Color(0xFFFF2E93)
 
 @Composable
 private fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}) {

@@ -89,10 +89,10 @@ class MapViewModel(
     val label: StateFlow<LabelRequest?> = _label.asStateFlow()
 
     /**
-     * The user moved the map away from their position: the crosshair shows and "pin" saves
-     * the map center. Only a gesture (or a long press) switches it on, so the own dot drifting
-     * off-center while walking does not. Without location permission the screen shows the
-     * crosshair regardless.
+     * The user moved the map so their dot is outside the crosshair: "pin" saves the map
+     * center. Only a gesture (or a long press) switches it on, so the own dot drifting
+     * off-center while walking does not. Without location permission the screen treats it as
+     * on regardless.
      */
     private val _pickMode = MutableStateFlow(false)
     val pickMode: StateFlow<Boolean> = _pickMode.asStateFlow()
@@ -198,25 +198,25 @@ class MapViewModel(
     fun cycleViewType() = settings.setMapViewType(viewType.value.next())
 
     /**
-     * The camera stopped. After a gesture, pick mode follows whether the user's position is
-     * visibly off-center; an unknown position counts as away. Programmatic moves (zoom buttons,
+     * The camera stopped. After a gesture, pick mode follows whether the user's position lies
+     * outside the crosshair; an unknown position counts as away. Programmatic moves (zoom buttons,
      * jumps from the list) leave it as it is.
      */
-    fun onCameraIdle(view: CameraView, byGesture: Boolean = false, mapShortSideDp: Float = 0f) {
+    fun onCameraIdle(view: CameraView, byGesture: Boolean = false) {
         settings.saveCameraView(view)
         lastView = view
-        // Without permission the screen shows the crosshair anyway; deciding here would only
+        // Without permission the screen treats it as "Pin point" anyway; deciding here would only
         // leave pick mode on after a later grant.
         if (!byGesture || !location.hasPermission()) return
         pickJob?.cancel()
         pickJob = viewModelScope.launch {
             val own = location.lastKnownLocation()
-            _pickMode.value = own == null || PickMode.isAway(view.target, own, view.zoom, mapShortSideDp)
+            _pickMode.value = own == null || PickMode.isAway(view.target, own, view.zoom)
         }
     }
 
     /**
-     * Saves a spot right away: at the map center if [atCenter] (crosshair shown), else at the
+     * Saves a spot right away: at the map center if [atCenter] ("Pin point"), else at the
      * current location. The editor then opens for details; the map and pick mode stay, so
      * several spots nearby can follow. "Pin here" needs precise location with the system
      * switch on, and never uses a position older than about two minutes.

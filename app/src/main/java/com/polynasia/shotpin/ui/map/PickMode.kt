@@ -8,16 +8,16 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * When the map counts as "away" from the user, so the crosshair replaces "Pin here".
- * Measured on screen, not in meters: what matters is whether the user's dot is visibly off
- * the center at the current zoom.
+ * When the map counts as "away" from the user, so "Pin point" saves the crosshair instead of
+ * "Pin here" saving the GPS position. Measured on screen, not in meters: the rule is simply
+ * whether the user's dot lies inside the drawn crosshair.
  */
 internal object PickMode {
-    /** The own position must be further than this share of the shorter map side from the center. */
-    const val AWAY_SHARE = 0.25
+    /** Radius of the crosshair's arms; keep in sync with the drawing in MapScreen. */
+    const val RING_DP = 20f
 
-    fun isAway(center: GeoPoint, own: GeoPoint, zoom: Float, mapShortSideDp: Float): Boolean =
-        screenDistanceDp(center, own, zoom) > mapShortSideDp * AWAY_SHARE
+    fun isAway(center: GeoPoint, own: GeoPoint, zoom: Float): Boolean =
+        screenDistanceDp(center, own, zoom) > RING_DP
 
     /** Web Mercator, as Google Maps draws it: the world is 256 dp wide at zoom 0. */
     fun screenDistanceDp(a: GeoPoint, b: GeoPoint, zoom: Float): Double {

@@ -14,14 +14,15 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   details; going back right away keeps it as it is. It needs precise location and the
   system location switch on; otherwise a hint offers "Allow" or "Turn on" and nothing is
   saved.
-- [done] Pick mode: once the user's own pan or zoom gesture leaves their position more than
-  a quarter of the shorter map side off the center (or it is unknown), a crosshair in the
-  accent color marks the center and the button turns into "Pin point" (crosshair icon),
-  saving the center. Walking off-center, zoom buttons and jumps from the list do not switch.
-  Panning back near the own position or "My location" switches back to "Pin here"; saving
-  keeps the map and the crosshair. Each switch gives a short vibration. Long press glides the
-  map to the pressed point (same zoom) and turns pick mode on. Without location permission
-  the crosshair is always on.
+- [done] A crosshair (fixed magenta) always marks the map center. Pick mode: once the user's
+  own pan or zoom gesture leaves their position outside the crosshair (more than 20 dp from
+  the center, or the position is unknown), the crosshair turns solid and the button turns
+  into "Pin point" (crosshair icon), saving the center; otherwise the crosshair is pale and
+  "Pin here" saves the GPS position. Walking off-center, zoom buttons and jumps from the
+  list do not switch. Panning back onto the own dot or "My location" switches back to
+  "Pin here"; saving keeps the map and the mode. Each switch gives a short vibration. Long
+  press glides the map to the pressed point (same zoom) and turns pick mode on. Without
+  location permission it is always "Pin point".
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
