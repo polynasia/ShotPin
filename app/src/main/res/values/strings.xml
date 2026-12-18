@@ -7,7 +7,6 @@
     <string name="action_show_road_map">Show road map</string>
     <string name="action_show_satellite">Show satellite</string>
     <string name="action_show_hybrid">Show satellite with labels</string>
-    <string name="hint_tap_to_edit">Tap to edit</string>
     <string name="action_edit">Edit</string>
     <string name="action_show_list">Spot list</string>
     <string name="action_my_location">My location</string>

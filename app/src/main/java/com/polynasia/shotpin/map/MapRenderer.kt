@@ -7,8 +7,9 @@ import com.polynasia.shotpin.model.GeoPoint
 data class MapMarker(
     val id: Long,
     val position: GeoPoint,
+    /** First line of the marker's label; never empty. */
     val title: String,
-    /** Second line of the marker's label, e.g. a hint that tapping the label edits. */
+    /** Second line of the marker's label (address or save time); empty: none. */
     val snippet: String,
     val colorArgb: Int,
     /** Text of the title pill under the pin from [TITLES_MIN_ZOOM] on; never empty. */

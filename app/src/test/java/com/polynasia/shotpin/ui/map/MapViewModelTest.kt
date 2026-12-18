@@ -223,10 +223,30 @@ class MapViewModelTest {
         backgroundScope.launch { vm.markers.collect {} }
         waitFor { vm.markers.value.size == 2 }
 
-        val byTitle = vm.markers.value.associateBy { it.title }
-        assertEquals("Old bridge", byTitle.getValue("Old bridge").pillTitle)
-        val undescribed = byTitle.getValue("")
-        assertTrue(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(undescribed.pillTitle))
+        val (described, undescribed) = vm.markers.value.partition { it.position == GeoPoint(1.0, 1.0) }
+        assertEquals("Old bridge", described.single().pillTitle)
+        assertTrue(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(undescribed.single().pillTitle))
+    }
+
+    @Test
+    fun labelsShowTheTitleAndTheAddressOrTheSaveTime() = runTest(dispatcher) {
+        val withAddress = repository.createSpot(GeoPoint(1.0, 1.0), "Old bridge")
+        repository.setAddress(withAddress, "Main St 1")
+        val noAddressFound = repository.createSpot(GeoPoint(2.0, 2.0), "Mill")
+        repository.setAddress(noAddressFound, "") // the geocoder found nothing
+        repository.createSpot(GeoPoint(3.0, 3.0))
+        val vm = newViewModel()
+        backgroundScope.launch { vm.markers.collect {} }
+        waitFor { vm.markers.value.size == 3 && vm.markers.value.any { it.snippet == "Main St 1" } }
+
+        val byPosition = vm.markers.value.associateBy { it.position }
+        val time = Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""")
+        assertEquals("Old bridge", byPosition.getValue(GeoPoint(1.0, 1.0)).title)
+        assertEquals("Main St 1", byPosition.getValue(GeoPoint(1.0, 1.0)).snippet)
+        assertTrue(time.matches(byPosition.getValue(GeoPoint(2.0, 2.0)).snippet))
+        val undescribed = byPosition.getValue(GeoPoint(3.0, 3.0))
+        assertTrue(time.matches(undescribed.title)) // the save time is the headline
+        assertEquals("", undescribed.snippet)
     }
 
     @Test

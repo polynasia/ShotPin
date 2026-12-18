@@ -216,7 +216,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.41: 146 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 45 `MapViewModelTest`, 3 `CompassTest`,
+Last updated in 0.1.42: 147 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 46 `MapViewModelTest`, 3 `CompassTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 14 `BackupManagerTest`, 4 `CategoryFilterTest`, 7 `SpotExporterTest`,
@@ -227,6 +227,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.42: own label card (category dot, title, address or save time, chevron).
 - 0.1.41: viewing cone in the pin's color instead of the arrow, from zoom 16 on.
 - 0.1.40: own north button (map rotated only); the system compass is off.
 - 0.1.39: review fixes: "Pin" before any chosen place saves a fix; a chosen place cancels

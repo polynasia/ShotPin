@@ -36,7 +36,9 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
-  label (first line of the description); tapping the label opens the spot.
+  label: a card in the app's look with a dot in the category color, the title (first line
+  of the description, or the save time for undescribed spots), below it the address (or
+  the save time), and a chevron; tapping the label opens the spot.
 - [done] From zoom level 15 on, each pin shows its title (first line of the description,
   shortened after 24 characters; for a spot without description its save time, e.g.
   "2026-12-18 07:40") in a small pill below it; tapping the pill acts like

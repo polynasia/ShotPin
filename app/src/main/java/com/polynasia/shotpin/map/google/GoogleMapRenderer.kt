@@ -3,9 +3,21 @@ package com.polynasia.shotpin.map.google
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,11 +31,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -39,6 +53,7 @@ import com.google.maps.android.compose.MapType
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.MarkerInfoWindow
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.polynasia.shotpin.R
@@ -211,7 +226,7 @@ object GoogleMapRenderer : MapRenderer {
             markers.forEach { marker ->
                 key(marker.id) {
                     val state = rememberUpdatedMarkerState(position = marker.position.toLatLng())
-                    Marker(
+                    MarkerInfoWindow(
                         state = state,
                         title = marker.title,
                         snippet = marker.snippet,
@@ -223,7 +238,9 @@ object GoogleMapRenderer : MapRenderer {
                             false
                         },
                         onInfoWindowClick = { onMarkerLabelClick(marker.id) },
-                    )
+                    ) {
+                        LabelCard(marker)
+                    }
                     val title = mapTitle(marker.pillTitle)
                     if (title != null) {
                         // A second marker (one MarkerState per marker): the title pill hangs
@@ -275,6 +292,62 @@ object GoogleMapRenderer : MapRenderer {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * The label over a tapped pin, in the app's look: category dot, title, address or save
+     * time, and a chevron because tapping it opens the spot. Google draws it as a picture, so
+     * it is one tap target as a whole.
+     */
+    @Composable
+    private fun LabelCard(marker: MapMarker) {
+        val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier
+                    .background(surface, RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).background(Color(marker.colorArgb), CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.widthIn(max = 200.dp)) {
+                    Text(
+                        marker.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (marker.snippet.isNotBlank()) {
+                        Text(
+                            marker.snippet,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Pointer to the pin, in the card's color.
+            Canvas(Modifier.size(width = 14.dp, height = 7.dp)) {
+                drawPath(
+                    androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(size.width, 0f)
+                        lineTo(size.width / 2, size.height)
+                        close()
+                    },
+                    surface,
+                )
             }
         }
     }

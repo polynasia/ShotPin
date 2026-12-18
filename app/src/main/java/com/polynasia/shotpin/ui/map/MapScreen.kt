@@ -102,11 +102,6 @@ fun MapScreen(
     val bearing by viewModel.bearing.collectAsStateWithLifecycle()
     val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    val noDescription = stringResource(R.string.label_no_description)
-    val editHint = stringResource(R.string.hint_tap_to_edit)
-    val labeledMarkers = remember(markers, noDescription, editHint) {
-        markers.map { it.copy(title = it.title.ifBlank { noDescription }, snippet = editHint) }
-    }
     val snackbar = remember { SnackbarHostState() }
     ShowResultsIn(snackbar)
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
@@ -271,7 +266,7 @@ fun MapScreen(
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             mapRenderer.Map(
-                markers = labeledMarkers,
+                markers = markers,
                 camera = camera,
                 initialView = viewModel.initialView,
                 viewType = viewType,

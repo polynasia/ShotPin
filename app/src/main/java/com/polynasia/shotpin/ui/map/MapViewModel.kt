@@ -78,14 +78,17 @@ class MapViewModel(
             val active = CategoryFilter.effective(selected, categories)
             spots.filter { CategoryFilter.matches(it.categoryId, active) }.map { spot ->
                 val title = spot.description.trim().lineSequence().firstOrNull().orEmpty()
+                val saved = pillTime(spot.createdAt)
+                // Undescribed spots (often from quick access) show when they were saved.
+                val headline = title.ifBlank { saved }
                 MapMarker(
                     id = spot.id,
                     position = GeoPoint(spot.latitude, spot.longitude),
-                    title = title,
-                    snippet = "",
+                    title = headline,
+                    // "" is the geocoder's "nothing found" mark, not an address.
+                    snippet = spot.address?.takeIf { it.isNotBlank() } ?: if (title.isBlank()) "" else saved,
                     colorArgb = colors[spot.categoryId] ?: CategoryFilter.UNCATEGORIZED_COLOR,
-                    // Undescribed spots (often from quick access) show when they were saved.
-                    pillTitle = title.ifBlank { pillTime(spot.createdAt) },
+                    pillTitle = headline,
                     headingDegrees = spot.headingDegrees,
                 )
             }
