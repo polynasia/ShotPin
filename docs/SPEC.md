@@ -22,7 +22,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
   label (first line of the description); tapping the label opens the spot.
 - [done] From zoom level 15 on, each pin shows its title (first line of the description,
-  shortened after 24 characters) in a small pill below it; tapping the pill acts like
+  shortened after 24 characters; for a spot without description its save time, e.g.
+  "2026-12-18 07:40") in a small pill below it; tapping the pill acts like
   tapping the pin. Titles of spots very close together can overlap.
 - [done] Without a Maps API key the app still runs; the map stays empty and a hint is shown.
 - The map is used only through `MapRenderer`; Google Maps is the first implementation,
@@ -77,7 +78,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   one ends it. Spots hidden by the filter drop out of the selection and are never deleted.
 - [done] Filter by category: chips for each category plus "Uncategorized", several at
   once; no selection shows all. An "All" chip stays fixed at the start while the category
-  chips beside it sit in two rows (first half on top) that scroll sideways together. The
+  chips beside it sit in two rows (first half on top) that scroll sideways together.
+  Compact: chips 28 dp high without extra touch area, 4 dp between the rows. The
   same filter applies to the map and stays for the app session.
 
 ## Sharing and export

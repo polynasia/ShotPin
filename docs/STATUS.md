@@ -111,8 +111,12 @@ Build, lint and unit tests in one run (repo root):
   RESUMED, so a leaving or backgrounded screen never swallows them). Handlers launch
   snackbars instead of awaiting them: an awaited snackbar blocks the collector for seconds
   and held back navigation events (`PinSaved`). Results of export, backup, restore and
-  failed photo imports go through `AppContainer.backgroundResults` and are shown by a
-  snackbar host in `MainActivity`, also after the starting screen was left. The map centers on the user
+  failed photo imports go through `AppContainer.backgroundResults`; `MainActivity` shows
+  them in the snackbar host of the screen on display (screens with their own host call
+  `ShowResultsIn`, see `ui/common/ResultHost.kt`), else in its own fallback host. A fixed
+  app-wide position covered the map's "My location" button. A screen host leaves
+  composition with its screen, so results are launched, not awaited, and a result still
+  showing there is dismissed when the screen goes. The map centers on the user
   once per `MapViewModel`; `GoogleMapRenderer` saves the last applied camera request id so
   returning to the map keeps the user's position. A permanently denied permission offers
   the app settings. "Pin here" refuses with a hint when the system location switch is off
@@ -181,7 +185,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.26: 104 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 15 `MapViewModelTest`,
+Last updated in 0.1.27: 105 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
@@ -192,6 +196,9 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.27: compact filter chips, save time in pills of undescribed spots, results shown
+  in the current screen's snackbar host, quick window closes again after a cancelled
+  unlock.
 - 0.1.26: address per spot (database schema 3), in editor, list, sharing, export, backup.
 - 0.1.25: round mic button in the accent color (tinted, filled while listening).
 - 0.1.24: swipe between a spot's photos in the full-screen view.

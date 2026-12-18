@@ -62,6 +62,7 @@ import com.polynasia.shotpin.R
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import com.polynasia.shotpin.ui.common.ShowResultsIn
 import com.polynasia.shotpin.ui.common.isPermanentlyDenied
 import com.polynasia.shotpin.ui.common.openAppSettings
 import com.polynasia.shotpin.ui.common.openLocationSettings
@@ -92,6 +93,7 @@ fun MapScreen(
         markers.map { it.copy(title = it.title.ifBlank { noDescription }, snippet = editHint) }
     }
     val snackbar = remember { SnackbarHostState() }
+    ShowResultsIn(snackbar)
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
 

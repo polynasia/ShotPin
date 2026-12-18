@@ -100,6 +100,7 @@ import com.polynasia.shotpin.ui.theme.FixedCursorColor
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.share.MapsLinks
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import com.polynasia.shotpin.ui.common.ShowResultsIn
 import com.polynasia.shotpin.ui.common.isPermanentlyDenied
 import com.polynasia.shotpin.ui.common.openAppSettings
 import com.polynasia.shotpin.voice.rememberSpeechInput
@@ -115,6 +116,7 @@ fun SpotEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    ShowResultsIn(snackbar)
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 

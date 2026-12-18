@@ -16,16 +16,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.polynasia.shotpin.R
 import com.polynasia.shotpin.ui.common.CollectWhenResumed
+import com.polynasia.shotpin.ui.common.LocalResultHost
+import com.polynasia.shotpin.ui.common.ResultHost
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -72,11 +77,17 @@ class MainActivity : ComponentActivity() {
             ShotPinTheme(choice) {
                 val navController = rememberNavController()
                 val resultSnackbar = remember { SnackbarHostState() }
+                val resultHost = remember { ResultHost() }
                 val resources = LocalResources.current
                 val results = remember { container.backgroundResults.receiveAsFlow() }
+                val resultScope = rememberCoroutineScope()
                 CollectWhenResumed(results) { result ->
-                    resultSnackbar.showSnackbar(resultMessage(resources, result))
+                    // Launched, not awaited: a screen host leaves composition with its screen,
+                    // and a snackbar still showing there would never finish and block results.
+                    val host = resultHost.screenHost ?: resultSnackbar
+                    resultScope.launch { host.showSnackbar(resultMessage(resources, result)) }
                 }
+                CompositionLocalProvider(LocalResultHost provides resultHost) {
                 Box(Modifier.fillMaxSize()) {
                     // On pop the leaving screen is drawn above the one returned to while it
                     // animates out, and its Scaffold swallows every tap meant for the screen
@@ -143,11 +154,12 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(navController) {
                         openSpotRequests.receiveAsFlow().collect { id -> navController.navigate("$ROUTE_SPOT/$id") }
                     }
-                    // Results of work that outlives its screen (export, backup, restore).
+                    // Fallback for results on screens without their own snackbar host.
                     SnackbarHost(
                         resultSnackbar,
                         Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp),
                     )
+                }
                 }
             }
         }

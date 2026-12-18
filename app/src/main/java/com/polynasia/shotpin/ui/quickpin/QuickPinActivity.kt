@@ -82,12 +82,19 @@ class QuickPinActivity : ComponentActivity() {
         setContent {
             val accentKey by settings.accentKey.collectAsStateWithLifecycle()
             ShotPinTheme(AccentPalette.resolve(accentKey, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
-                QuickPinWindow(viewModel, onOpenEditor = ::openEditor, whenUnlocked = ::whenUnlocked, onClose = ::finish)
+                QuickPinWindow(
+                    viewModel,
+                    editorPending = editorRequested,
+                    onOpenEditor = ::openEditor,
+                    whenUnlocked = ::whenUnlocked,
+                    onClose = ::finish,
+                )
             }
         }
     }
 
-    private var editorRequested = false
+    /** Compose state: while set (e.g. during unlocking), the window does not close by itself. */
+    private var editorRequested by mutableStateOf(false)
 
     private fun openEditor(spotId: Long) {
         // A double tap would stack two editors for the same spot.
@@ -136,6 +143,7 @@ class QuickPinActivity : ComponentActivity() {
 @Composable
 private fun QuickPinWindow(
     viewModel: QuickPinViewModel,
+    editorPending: Boolean,
     onOpenEditor: (Long) -> Unit,
     whenUnlocked: (() -> Unit) -> Unit,
     onClose: () -> Unit,
@@ -160,9 +168,9 @@ private fun QuickPinWindow(
     // Location access ends with the window, so the pending fix would be lost.
     val saving = current == QuickPinViewModel.State.Saving
     BackHandler(enabled = saving) {}
-    // Once the user acts (e.g. unlocking for the editor), the window must not close under them.
-    var acted by rememberSaveable { mutableStateOf(false) }
-    if (current is QuickPinViewModel.State.Saved && !acted) {
+    // Not while the editor is being opened (unlocking takes time); a cancelled unlock clears
+    // the request, and the window closes by itself again.
+    if (current is QuickPinViewModel.State.Saved && !editorPending) {
         LaunchedEffect(current) {
             delay(AUTO_CLOSE_MILLIS)
             onClose()
@@ -203,10 +211,7 @@ private fun QuickPinWindow(
                         Text(stringResource(R.string.quick_pin_saved), style = MaterialTheme.typography.titleMedium)
                         Buttons(
                             primary = stringResource(R.string.quick_pin_add_description),
-                            onPrimary = {
-                                acted = true
-                                onOpenEditor(current.spotId)
-                            },
+                            onPrimary = { onOpenEditor(current.spotId) },
                             secondary = stringResource(R.string.quick_pin_done),
                             onSecondary = onClose,
                         )

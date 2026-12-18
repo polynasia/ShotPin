@@ -167,7 +167,7 @@ object GoogleMapRenderer : MapRenderer {
                         // Default click shows the label (info window); its tap opens the spot.
                         onInfoWindowClick = { onMarkerLabelClick(marker.id) },
                     )
-                    val title = mapTitle(marker.title)
+                    val title = mapTitle(marker.pillTitle)
                     if (title != null) {
                         // A second marker (one MarkerState per marker): the title pill hangs
                         // below the pin's point. Tapping it acts like tapping the pin. Kept and

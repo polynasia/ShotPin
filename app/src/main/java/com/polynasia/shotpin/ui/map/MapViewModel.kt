@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MapViewModel(
     private val repository: SpotRepository,
@@ -66,12 +69,15 @@ class MapViewModel(
             val colors = categories.associate { it.id to it.colorArgb }
             val active = CategoryFilter.effective(selected, categories)
             spots.filter { CategoryFilter.matches(it.categoryId, active) }.map { spot ->
+                val title = spot.description.trim().lineSequence().firstOrNull().orEmpty()
                 MapMarker(
                     id = spot.id,
                     position = GeoPoint(spot.latitude, spot.longitude),
-                    title = spot.description.trim().lineSequence().firstOrNull().orEmpty(),
+                    title = title,
                     snippet = "",
                     colorArgb = colors[spot.categoryId] ?: CategoryFilter.UNCATEGORIZED_COLOR,
+                    // Undescribed spots (often from quick access) show when they were saved.
+                    pillTitle = title.ifBlank { pillTime(spot.createdAt) },
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -250,3 +256,7 @@ class MapViewModel(
         }
     }
 }
+
+/** Same form as the export uses for undescribed spots, in the device's time zone. */
+internal fun pillTime(createdAt: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(createdAt))

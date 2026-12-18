@@ -152,6 +152,20 @@ class MapViewModelTest {
     }
 
     @Test
+    fun pillsShowTheTitleOrTheSaveTimeForUndescribedSpots() = runTest(dispatcher) {
+        repository.createSpot(GeoPoint(1.0, 1.0), "Old bridge\nsecond line")
+        repository.createSpot(GeoPoint(2.0, 2.0))
+        val vm = newViewModel()
+        backgroundScope.launch { vm.markers.collect {} }
+        waitFor { vm.markers.value.size == 2 }
+
+        val byTitle = vm.markers.value.associateBy { it.title }
+        assertEquals("Old bridge", byTitle.getValue("Old bridge").pillTitle)
+        val undescribed = byTitle.getValue("")
+        assertTrue(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(undescribed.pillTitle))
+    }
+
+    @Test
     fun pickedPointIsSavedAndClearedEvenWithoutLocation() = runTest(dispatcher) {
         location.current = null
         val vm = newViewModel()

@@ -11,6 +11,8 @@ data class MapMarker(
     /** Second line of the marker's label, e.g. a hint that tapping the label edits. */
     val snippet: String,
     val colorArgb: Int,
+    /** Text of the title pill under the pin from [TITLES_MIN_ZOOM] on; never empty. */
+    val pillTitle: String = title,
 )
 
 /** Where the camera looks; persisted so the map starts where the user left it. */
