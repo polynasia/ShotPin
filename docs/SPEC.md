@@ -14,14 +14,18 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   spot at once, then opens it for details; going back right away keeps it as it is.
 - [done] Following: after the start centering and "My location" the map keeps the user's
   position under the crosshair, gliding over about a second (it moves only for changes
-  over 2 m, so GPS jitter does not make it twitch). While following, "Pin" saves a fresh fix; that needs precise
-  location and the system location switch on, otherwise a hint offers "Allow" or "Turn on"
-  and nothing is saved. Panning, a long press (glides the map to the pressed point, same
-  zoom), tapping a marker (its label would slide away) or a jump from the list end
-  following, and "Pin" then saves the map center (no location permission needed). Zoom gestures (pinch, double tap) keep following and put the
-  map back on the user. Start and end of following (except the first start) give a short
-  vibration. Without location permission the map never follows. "My location" shows a
-  filled icon while following and an empty one otherwise. While not following, a small label
+  over 2 m, so GPS jitter does not make it twitch). "Pin" saves a fresh fix unless the user
+  picked a place; that needs precise location and the system location switch on, otherwise
+  a hint offers "Allow" or "Turn on" and nothing is saved. Picking a place: panning, a long
+  press (glides the map to the pressed point, same zoom), tapping a marker (its label would
+  slide away) or a jump from the list. It ends following (and a centering still waiting for
+  its fix), and "Pin" then saves the map center (no location permission needed). Right
+  after the start, before the first fix, nothing is picked yet, so "Pin" waits for a fix
+  instead of saving the old view. Zoom gestures (pinch, double tap) keep following and put
+  the map back on the user; tilting is off, the map is always seen from straight above.
+  Start and end of following (except the first start) give a short vibration. Without
+  location permission the map never follows. "My location" shows a filled icon while
+  following and an empty one otherwise. When "Pin" would save the center, a small label
   under the crosshair gives the distance from the user's position ("140 m", "1.2 km"); it
   hides while the map moves and when no position is known.
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map

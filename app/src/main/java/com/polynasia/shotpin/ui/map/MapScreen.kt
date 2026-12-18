@@ -197,7 +197,7 @@ fun MapScreen(
         when (event) {
             is MapViewModel.Event.PinSaved -> onOpenPinnedSpot(event.spotId, event.weakAccuracyMeters)
             MapViewModel.Event.NoLocation -> scope.launch { snackbar.showSnackbar(noLocationText) }
-            // Only if the permission was revoked while the map was open.
+            // "Pin" before a place was chosen pins at a fix, which needs the permission.
             MapViewModel.Event.NoPermission -> requestPermission()
             MapViewModel.Event.LocationOff -> showHint(locationOffText, turnOnText) { openLocationSettings(context) }
             // Android 12+ answers the request with the "upgrade to precise" dialog.

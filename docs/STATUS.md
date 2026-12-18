@@ -79,13 +79,17 @@ Build, lint and unit tests in one run (repo root):
   `Follow` keeps the zoom the camera has or is heading to (pending animation). Provider
   choice: `AppContainer.mapRenderer`.
 - `ui/map/MapViewModel.kt`: following (`LocationSource.locationUpdates`, collected by the
-  screen only while started; pan/zoom told apart by the renderer from the zoom at the moment
-  the move reason turns to GESTURE, see `CameraGesture`), pin at a fresh fix or the center, start centering (once; cancelled by a list
-  focus; "no saved view" decided at creation because the map saves its first idle view at
+  screen only while started; see `CameraGesture` above), "place chosen" (pan, long press,
+  marker, list focus: only then "Pin" saves the center, else a fresh fix; choosing also
+  cancels a start or "My location" centering still waiting for its fix), start centering
+  (once; "no saved view" decided at creation because the map saves its first idle view at
   once), list focus via `ui/map/MapFocus` (app-wide conflated channel), zoom, map type.
-  `GoogleMapRenderer` keeps the target of a running animation so quick zoom taps add up
-  and do not stop a move half-way; applied camera and label request ids are saved so they
-  are not replayed when the map is shown again.
+  `GoogleMapRenderer` keeps the target of a running animation (`PendingMove`; not cleared
+  when a newer request cancels the effect, since that one reads it right after) so quick
+  zoom taps add up and following keeps a fly-in's zoom; applied camera and label request
+  ids are saved so they are not replayed when the map is shown again. Tilt gestures are
+  off (a tilt would end following without moving the center). Direction arrows share one
+  bitmap.
   `location/LocationSource` is the interface the ViewModel uses (faked in tests).
   `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
@@ -190,7 +194,8 @@ Build, lint and unit tests in one run (repo root):
   without it the service still runs, only the notification is hidden.
 - `data/backup/BackupManager.kt`: backup format v1 (`backup.json` must be the first ZIP
   entry, then `photos/<name>`; photos stored uncompressed). Spot `notes` is optional and
-  read with a default, `address` may be missing or null (then it is looked up): the
+  read with a default, `address` may be missing or null (then it is looked up),
+  `accuracyMeters` and `headingDegrees` may be missing or null: the
   version stays 1, so older app versions still restore new backups (without both). Restore streams the ZIP:
   merges records in one transaction, then writes photos via `.part` + rename. Photo
   names from the ZIP must match `SAFE_NAME` (no paths). A `ZipException` after the
@@ -208,7 +213,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.38: 137 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 36 `MapViewModelTest`, 3 `CompassTest`,
+Last updated in 0.1.39: 144 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 43 `MapViewModelTest`, 3 `CompassTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 14 `BackupManagerTest`, 4 `CategoryFilterTest`, 7 `SpotExporterTest`,
@@ -219,6 +224,10 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.39: review fixes: "Pin" before any chosen place saves a fix; a chosen place cancels
+  pending centering (the location provider no longer swallows the cancel); camera
+  animations add up again; distance label kept on pill taps; tilt off; one shared arrow
+  bitmap.
 - 0.1.38: GPS accuracy and viewing direction per spot (database schema 4): weak-GPS hint,
   editor display, direction picker and compass measuring, arrow on the map, backup, CSV.
 - 0.1.37: "My location" shows whether the map follows; distance label under the crosshair.

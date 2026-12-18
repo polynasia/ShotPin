@@ -17,6 +17,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -71,8 +73,9 @@ class LocationProvider(private val context: Context) : LocationSource {
     }
 
     /**
-     * Fresh fix with high accuracy; falls back to the last known location when no fix
-     * arrives in time (e.g. indoors), so "pin here" never blocks for long.
+     * Fresh fix with high accuracy for centering the map; falls back to the last known
+     * location of any age when no fix arrives in time (e.g. indoors). Pinning uses
+     * [pinLocation], which refuses old positions.
      */
     override suspend fun currentLocation(): GeoPoint? =
         currentLocation(10_000, maxFallbackAgeMillis = null)?.let { GeoPoint(it.latitude, it.longitude) }
@@ -101,8 +104,11 @@ class LocationProvider(private val context: Context) : LocationSource {
             // Stops the location request if the timeout hit first.
             cancellation.cancel()
         }
-        return fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
+        val result = fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
             ?.takeIf { maxFallbackAgeMillis == null || it.ageMillis() <= maxFallbackAgeMillis }
+        // runCatching also swallows the caller's cancellation; it must not look like "no fix".
+        currentCoroutineContext().ensureActive()
+        return result
     }
 
     private fun Location.ageMillis(): Long =

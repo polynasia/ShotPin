@@ -17,6 +17,8 @@ import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -60,7 +62,11 @@ class MapViewModelTest {
         override fun hasPrecisePermission() = precise
         override fun isLocationEnabled() = enabled
         override suspend fun currentLocation(): GeoPoint? {
-            delay(fixDelayMillis)
+            // Like the real provider (runCatching around await): a cancel does not throw here.
+            try {
+                delay(fixDelayMillis)
+            } catch (_: CancellationException) {
+            }
             return current
         }
         var accuracy: Float? = 5f
@@ -154,7 +160,7 @@ class MapViewModelTest {
     fun pinAtTheCenterStoresNeitherAccuracyNorHeading() = runTest(dispatcher) {
         heading.magnetic = 40f
         val vm = newViewModel()
-        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 18f))
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 18f), CameraGesture.PAN)
         vm.pin()
         waitFor { spots().isNotEmpty() }
         assertEquals(null, spots().single().accuracyMeters)
@@ -201,7 +207,7 @@ class MapViewModelTest {
         val vm = newViewModel()
         assertFalse(vm.following.value)
         val center = GeoPoint(47.0, 10.0)
-        vm.onCameraIdle(CameraView(center, 18f))
+        vm.onCameraIdle(CameraView(center, 18f), CameraGesture.PAN) // the user picked it
 
         vm.pin()
         waitFor { spots().isNotEmpty() }
@@ -319,7 +325,7 @@ class MapViewModelTest {
     fun centerDistanceUsesTheLastKnownPositionWithoutUpdates() = runTest(dispatcher) {
         location.lastKnown = here
         val vm = newViewModel()
-        vm.onCameraIdle(CameraView(GeoPoint(48.1, 11.5001), 19f))
+        vm.onCameraIdle(CameraView(GeoPoint(48.1, 11.5001), 19f), CameraGesture.PAN)
         runCurrent()
         assertEquals(7.4, vm.centerDistance.value!!, 0.1)
     }
@@ -344,6 +350,92 @@ class MapViewModelTest {
         advanceTimeBy(2_000)
         runCurrent()
         vm.onCameraIdle(CameraView(GeoPoint(48.1001, 11.5), 19f), CameraGesture.PAN)
+        runCurrent()
+        assertEquals(11.1, vm.centerDistance.value!!, 0.1)
+    }
+
+    @Test
+    fun pinBeforeAnyChoiceSavesAFixNotTheOldView() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f)) // saved view, another town
+        // The start fix has not arrived yet: the map does not follow, nothing was picked.
+        vm.pin()
+        waitFor { spots().isNotEmpty() }
+        val spot = spots().single()
+        assertEquals(here, GeoPoint(spot.latitude, spot.longitude))
+        assertEquals(5f, spot.accuracyMeters)
+    }
+
+    @Test
+    fun pinBeforeAnyChoiceWithLocationOffSavesNothing() = runTest(dispatcher) {
+        location.enabled = false
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f))
+        vm.pin()
+        waitFor { !vm.busy.value }
+        assertEquals(MapViewModel.Event.LocationOff, vm.eventFlow.first())
+        assertTrue(spots().isEmpty())
+    }
+
+    @Test
+    fun noDistanceBeforeAPlaceIsPicked() = runTest(dispatcher) {
+        location.lastKnown = here
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f)) // "Pin" would save a fix here
+        runCurrent()
+        assertEquals(null, vm.centerDistance.value)
+    }
+
+    @Test
+    fun aPendingMyLocationDoesNotOverrideALongPress() = runTest(dispatcher) {
+        location.fixDelayMillis = 3_000
+        val vm = newViewModel()
+        vm.centerOnMyLocation()
+        runCurrent()
+        val pressed = GeoPoint(47.0, 10.0)
+        vm.onMapLongClick(pressed)
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertFalse(vm.following.value)
+        assertEquals(pressed, (vm.camera.value as CameraRequest.MoveTo).target)
+    }
+
+    @Test
+    fun aCancelledMyLocationShowsNoHint() = runTest(dispatcher) {
+        location.fixDelayMillis = 3_000
+        location.current = null // would end in "no location" if it ran to the end
+        val vm = newViewModel()
+        vm.centerOnMyLocation()
+        runCurrent()
+        vm.onMapLongClick(GeoPoint(47.0, 10.0))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(null, withTimeoutOrNull(100) { vm.eventFlow.first() })
+    }
+
+    @Test
+    fun aPendingStartCenteringDoesNotOverrideAPan() = runTest(dispatcher) {
+        location.fixDelayMillis = 3_000
+        val vm = newViewModel()
+        vm.centerOnStart()
+        runCurrent()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 13f), CameraGesture.PAN)
+        val before = vm.camera.value
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertFalse(vm.following.value)
+        assertTrue(vm.camera.value === before)
+    }
+
+    @Test
+    fun tappingAMarkerKeepsTheDistance() = runTest(dispatcher) {
+        location.lastKnown = here
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(48.1001, 11.5), 19f), CameraGesture.PAN)
+        runCurrent()
+        vm.onMarkerClick() // a pill or arrow: the camera does not move, no idle follows
         runCurrent()
         assertEquals(11.1, vm.centerDistance.value!!, 0.1)
     }

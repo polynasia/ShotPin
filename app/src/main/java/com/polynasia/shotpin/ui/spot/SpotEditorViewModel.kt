@@ -169,7 +169,8 @@ class SpotEditorViewModel(
     private fun setHeading(degrees: Float?) {
         _state.update { it.copy(headingDegrees = degrees) }
         saveScope.launch {
-            saveLock.withLock { if (!deleted) repository.setHeading(spotId, degrees) }
+            // Read under the lock: of two quick picks, whichever write runs last stores the newest.
+            saveLock.withLock { if (!deleted) repository.setHeading(spotId, _state.value.headingDegrees) }
         }
     }
 

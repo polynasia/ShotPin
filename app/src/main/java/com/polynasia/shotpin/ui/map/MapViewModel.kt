@@ -21,6 +21,7 @@ import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.filter.CategoryFilter
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -98,33 +99,35 @@ class MapViewModel(
 
     /**
      * The map keeps the user's position under the crosshair; "pin" then saves a fresh fix.
-     * On after the start centering and "My location"; off once the user pans, long-presses or
-     * jumps to a spot from the list, and "pin" saves the map center. Never on without permission.
+     * On after the start centering and "My location"; off once the user pans, long-presses,
+     * taps a marker or jumps to a spot from the list. Never on without permission.
      */
     private val _following = MutableStateFlow(false)
     val following: StateFlow<Boolean> = _following.asStateFlow()
 
+    /**
+     * The user picked a place on the map (pan, long press, marker, list) since following last
+     * ran: only then does "pin" save the map center. Before that, e.g. right after the start
+     * while the first fix is still coming, the center is just where the map happened to be.
+     */
+    private val placeChosen = MutableStateFlow(false)
+
     /** Map center as of the last time the camera stopped. */
     private var lastView: CameraView = initialView
 
-    /** Newest fix from the location updates, to re-center after a zoom gesture. */
-    private var lastFix: GeoPoint?
-        get() = ownPosition.value
-        set(value) {
-            ownPosition.value = value
-        }
+    /** Newest known position (fix, update or last known): re-centering, distance label. */
     private val ownPosition = MutableStateFlow<GeoPoint?>(null)
 
     /** Center of the map at rest; null while a gesture moves it (the value would be stale). */
     private val restingCenter = MutableStateFlow<GeoPoint?>(initialView.target)
 
     /**
-     * Meters from the user to the crosshair while not following, so it is clear that "Pin"
-     * saves a place elsewhere; null while following, moving or without a known position.
+     * Meters from the user to the crosshair while "Pin" saves the center, so it is clear that
+     * it saves a place elsewhere; null otherwise, while moving or without a known position.
      */
     val centerDistance: StateFlow<Double?> =
-        combine(_following, ownPosition, restingCenter) { following, own, center ->
-            if (following || own == null || center == null) null else distanceMeters(own, center)
+        combine(_following, placeChosen, ownPosition, restingCenter) { following, chosen, own, center ->
+            if (following || !chosen || own == null || center == null) null else distanceMeters(own, center)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
@@ -152,6 +155,7 @@ class MapViewModel(
     private var requestIds = Random.nextLong(Long.MAX_VALUE / 2)
     private var centeredOnStart = false
     private var startJob: Job? = null
+    private var myLocationJob: Job? = null
 
     /** Decided once: the camera-idle callback saves a view as soon as the map is shown. */
     private val hadSavedView = settings.lastCameraView() != null
@@ -161,8 +165,7 @@ class MapViewModel(
             focus.spotIds.collect { spotId ->
                 // Before any suspension: a slow start fix must not pull the camera away again.
                 centeredOnStart = true
-                startJob?.cancel()
-                _following.value = false
+                choosePlace()
                 showSpot(spotId)
             }
         }
@@ -193,36 +196,53 @@ class MapViewModel(
             if (!hadSavedView) {
                 location.lastKnownLocation()?.let { moveTo(it, LOCATION_ZOOM, animate = false) }
             }
-            val fresh = location.currentLocation() ?: return@launch
-            lastFix = fresh
-            followTarget = fresh
-            _following.value = true
-            moveTo(fresh, LOCATION_ZOOM, animate = true)
+            val fresh = location.currentLocation()
+            ensureActive() // a place chosen meanwhile wins, even if the source ignored the cancel
+            startFollowing(fresh ?: return@launch)
         }
     }
 
     /** "My location": back to the user's position, which the map then follows again. */
     fun centerOnMyLocation() {
         centeredOnStart = true // any centering counts, e.g. right after a permission grant
-        viewModelScope.launch {
+        myLocationJob?.cancel()
+        myLocationJob = viewModelScope.launch {
             if (!location.isLocationEnabled()) {
                 events.send(Event.LocationOff)
                 return@launch
             }
-            val current = location.currentLocation() ?: run {
+            val current = location.currentLocation()
+            ensureActive() // cancelled by a chosen place: neither a hint nor following
+            if (current == null) {
                 events.send(Event.NoLocation)
                 return@launch
             }
-            lastFix = current
-            followTarget = current
-            _following.value = true
-            moveTo(current, LOCATION_ZOOM, animate = true)
+            startFollowing(current)
         }
+    }
+
+    private fun startFollowing(fix: GeoPoint) {
+        ownPosition.value = fix
+        followTarget = fix
+        placeChosen.value = false
+        _following.value = true
+        moveTo(fix, LOCATION_ZOOM, animate = true)
+    }
+
+    /**
+     * The user picked a place: following ends, and a centering still waiting for its fix must
+     * not pull the map back to the user afterwards.
+     */
+    private fun choosePlace() {
+        startJob?.cancel()
+        myLocationJob?.cancel()
+        _following.value = false
+        placeChosen.value = true
     }
 
     /** Long press: brings the pressed point under the crosshair, keeping the zoom. */
     fun onMapLongClick(point: GeoPoint) {
-        _following.value = false
+        choosePlace()
         // "Pin" right away, during the glide, must save the pressed point.
         lastView = CameraView(point, lastView.zoom)
         restingCenter.value = point
@@ -242,8 +262,7 @@ class MapViewModel(
 
     /** Showing a marker's label: following would slide it off the screen with the next fix. */
     fun onMarkerClick() {
-        _following.value = false
-        restingCenter.value = null // the map glides to the marker; the next idle has the center
+        choosePlace()
     }
 
     /**
@@ -257,14 +276,16 @@ class MapViewModel(
         gestureActive = false
         restingCenter.value = view.target
         // Location updates may not have delivered yet (or run at all): the last known will do.
-        if (lastFix == null) {
+        if (ownPosition.value == null) {
             // Checked again after the wait: a fresh fix arriving meanwhile must not be replaced.
-            viewModelScope.launch { location.lastKnownLocation()?.let { if (lastFix == null) lastFix = it } }
+            viewModelScope.launch {
+                location.lastKnownLocation()?.let { if (ownPosition.value == null) ownPosition.value = it }
+            }
         }
         when (gesture) {
             CameraGesture.NONE -> Unit
-            CameraGesture.PAN -> _following.value = false
-            CameraGesture.ZOOM -> if (_following.value) lastFix?.let(::follow)
+            CameraGesture.PAN -> choosePlace()
+            CameraGesture.ZOOM -> if (_following.value) ownPosition.value?.let(::follow)
         }
     }
 
@@ -274,7 +295,7 @@ class MapViewModel(
      */
     suspend fun followLocation() {
         location.locationUpdates().collect { fix ->
-            lastFix = fix
+            ownPosition.value = fix
             val shown = followTarget ?: lastView.target
             if (_following.value && !gestureActive && distanceMeters(fix, shown) > FOLLOW_MIN_METERS) {
                 follow(fix)
@@ -283,15 +304,16 @@ class MapViewModel(
     }
 
     /**
-     * Saves a spot right away: while following at a fresh fix (the map center may lag behind
-     * the user), else at the map center. The editor then opens for details; the map stays, so
-     * several spots nearby can follow. A fix needs precise location with the system switch on,
-     * and is never older than about two minutes.
+     * Saves a spot right away: at the map center once the user picked a place there, else at a
+     * fresh fix (while following the center may lag behind the user; before following started
+     * it is just the old view). The editor then opens for details; the map stays, so several
+     * spots nearby can follow. A fix needs precise location with the system switch on, and is
+     * never older than about two minutes.
      */
     fun pin() {
         if (_busy.value) return
         val center = lastView.target
-        val atCenter = !_following.value
+        val atCenter = !_following.value && placeChosen.value
         viewModelScope.launch {
             _busy.value = true
             try {

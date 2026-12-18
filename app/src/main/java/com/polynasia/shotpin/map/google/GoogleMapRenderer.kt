@@ -1,21 +1,16 @@
 package com.polynasia.shotpin.map.google
 
+import android.graphics.Bitmap
+import android.graphics.Paint
+import androidx.core.graphics.createBitmap
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.derivedStateOf
-import com.polynasia.shotpin.map.TITLES_MIN_ZOOM
-import com.polynasia.shotpin.map.mapTitle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
@@ -51,9 +47,14 @@ import com.polynasia.shotpin.map.LabelRequest
 import com.polynasia.shotpin.map.MapMarker
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.MapViewType
+import com.polynasia.shotpin.map.TITLES_MIN_ZOOM
+import com.polynasia.shotpin.map.mapTitle
 import com.polynasia.shotpin.map.markerHue
 import com.polynasia.shotpin.model.GeoPoint
+import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 
 object GoogleMapRenderer : MapRenderer {
     @Composable
@@ -73,6 +74,7 @@ object GoogleMapRenderer : MapRenderer {
         modifier: Modifier,
     ) {
         val context = LocalContext.current
+        val density = LocalDensity.current.density
         val style = remember(darkStyle) {
             if (darkStyle) MapStyleOptions.loadRawResourceStyle(context, R.raw.map_style_dark) else null
         }
@@ -85,7 +87,8 @@ object GoogleMapRenderer : MapRenderer {
         // over where the user had panned to.
         var appliedRequest by rememberSaveable { mutableStateOf<Long?>(null) }
         // Where a running animation is heading. A new request cancels the running one (and
-        // stops the camera), so zoom steps build on this target, not on the half-way state.
+        // stops the camera), so zoom steps and following build on this target, not on the
+        // half-way state.
         val pending = remember { PendingMove() }
         LaunchedEffect(camera) {
             camera ?: return@LaunchedEffect
@@ -103,6 +106,7 @@ object GoogleMapRenderer : MapRenderer {
             }
             val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
             if (camera is CameraRequest.MoveTo && !camera.animate) {
+                pending.clear()
                 cameraState.move(update)
                 return@LaunchedEffect
             }
@@ -111,8 +115,10 @@ object GoogleMapRenderer : MapRenderer {
                 // Following glides slowly, so steps of a few meters read as gliding, not jumps.
                 cameraState.animate(update, if (camera is CameraRequest.Follow) FOLLOW_ANIMATION_MS else Int.MAX_VALUE)
             } finally {
-                // Also on a gesture interrupting the animation; a newer request re-sets it.
-                pending.finish(camera.id)
+                // Not when a newer request cancelled this effect: that one runs right after
+                // and must still find where this animation was heading. A gesture stopping
+                // the animation leaves the effect active, so the target is cleared then.
+                if (currentCoroutineContext().isActive) pending.finish(camera.id)
             }
         }
 
@@ -172,9 +178,14 @@ object GoogleMapRenderer : MapRenderer {
                 myLocationButtonEnabled = false,
                 zoomControlsEnabled = false,
                 mapToolbarEnabled = false,
+                // Always straight from above: a tilt gesture would end following without moving
+                // the center, and direction arrows read best flat.
+                tiltGesturesEnabled = false,
             ),
             onMapLongClick = { onMapLongClick(it.toGeoPoint()) },
         ) {
+            // One bitmap for all direction arrows; each marker only rotates it.
+            val arrowIcon = remember(density) { BitmapDescriptorFactory.fromBitmap(arrowBitmap(density)) }
             markers.forEach { marker ->
                 key(marker.id) {
                     val state = rememberUpdatedMarkerState(position = marker.position.toLatLng())
@@ -216,9 +227,9 @@ object GoogleMapRenderer : MapRenderer {
                     marker.headingDegrees?.let { heading ->
                         // Flat: turns with the map, so it keeps pointing the real direction.
                         // Its foot sits on the spot; drawn behind the pin.
-                        MarkerComposable(
-                            heading,
+                        Marker(
                             state = rememberUpdatedMarkerState(position = marker.position.toLatLng()),
+                            icon = arrowIcon,
                             anchor = Offset(0.5f, 1f),
                             flat = true,
                             rotation = heading,
@@ -228,9 +239,7 @@ object GoogleMapRenderer : MapRenderer {
                                 state.showInfoWindow()
                                 true
                             },
-                        ) {
-                            DirectionArrow()
-                        }
+                        )
                     }
                     if (label?.markerId == marker.id) {
                         LaunchedEffect(label.id) {
@@ -242,27 +251,6 @@ object GoogleMapRenderer : MapRenderer {
                     }
                 }
             }
-        }
-    }
-
-    /** Points up (north before rotation); dark with a white edge for maps and satellite alike. */
-    @Composable
-    private fun DirectionArrow() {
-        Canvas(Modifier.size(width = 20.dp, height = 44.dp)) {
-            val cx = size.width / 2
-            val head = Path().apply {
-                moveTo(cx, 0f)
-                lineTo(size.width - 2.dp.toPx(), 12.dp.toPx())
-                lineTo(2.dp.toPx(), 12.dp.toPx())
-                close()
-            }
-            val shaft = { color: Color, width: Float ->
-                drawLine(color, Offset(cx, 10.dp.toPx()), Offset(cx, size.height), strokeWidth = width, cap = StrokeCap.Round)
-            }
-            shaft(Color.White, 6.dp.toPx())
-            drawPath(head, Color.White, style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round))
-            shaft(ARROW, 3.dp.toPx())
-            drawPath(head, ARROW)
         }
     }
 
@@ -284,7 +272,40 @@ object GoogleMapRenderer : MapRenderer {
 
 private const val MIN_ZOOM = 2f
 
-private val ARROW = Color(0xFF263238)
+private const val ARROW_ARGB = 0xFF263238.toInt()
+
+/**
+ * Direction arrow, pointing up (north before rotation), its foot at the bottom center; dark
+ * with a white edge for maps and satellite alike.
+ */
+private fun arrowBitmap(density: Float): Bitmap {
+    fun dp(value: Float) = value * density
+    val bitmap = createBitmap(dp(20f).roundToInt(), dp(44f).roundToInt())
+    val canvas = android.graphics.Canvas(bitmap)
+    val cx = bitmap.width / 2f
+    val head = android.graphics.Path().apply {
+        moveTo(cx, dp(1.5f))
+        lineTo(bitmap.width - dp(2f), dp(12f))
+        lineTo(dp(2f), dp(12f))
+        close()
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    // White edge first, then the dark arrow on top.
+    paint.color = android.graphics.Color.WHITE
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = dp(6f)
+    canvas.drawLine(cx, dp(10f), cx, bitmap.height - dp(3f), paint)
+    paint.strokeWidth = dp(3f)
+    canvas.drawPath(head, paint)
+    paint.color = ARROW_ARGB
+    canvas.drawLine(cx, dp(10f), cx, bitmap.height - dp(3f), paint)
+    paint.style = Paint.Style.FILL
+    canvas.drawPath(head, paint)
+    return bitmap
+}
 
 /** Long enough to look like gliding, well below the ~3 s between location updates. */
 private const val FOLLOW_ANIMATION_MS = 1_000
@@ -306,7 +327,10 @@ private class PendingMove {
     }
 
     fun finish(id: Long) {
-        if (owner != id) return
+        if (owner == id) clear()
+    }
+
+    fun clear() {
         owner = null
         target = null
         zoom = null
