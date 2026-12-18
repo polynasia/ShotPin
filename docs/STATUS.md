@@ -87,7 +87,9 @@ Build, lint and unit tests in one run (repo root):
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
   the last known location. `location/PinHere.kt`: the shared "pin here" rules (permission,
   location switch, precise, recent fix) used by the map and the quick access window.
-- `location/AddressLookup.kt` (Android `Geocoder`, async API on 33+, 20 s timeout) and
+- `location/AddressLookup.kt` (Android `Geocoder`, async API on 33+, 20 s timeout; before
+  33 the blocking call may never return offline and keeps its thread, so at most one may
+  be pending, `blockingCallOnce`) and
   `location/AddressResolver.kt`: fill `spots.address` where it is null (null = not looked
   up, "" = nothing found). Triggered by the spots flow (new or restored spots), and
   `retry()` on every activity `onStart` and on `ConnectivityManager` default-network
@@ -190,17 +192,18 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.28: 106 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
+Last updated in 0.1.29: 107 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
-7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 5 `AddressResolverTest`),
+7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 5 `AddressResolverTest`, 1 `BlockingCallOnceTest`),
 all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.29: at most one hung address lookup on Android 10 to 12.
 - 0.1.28: address lookup retried whenever the app is opened and hardened against
   unexpected errors; "Add description" no longer closes an open camera.
 - 0.1.27: compact filter chips, save time in pills of undescribed spots, results shown

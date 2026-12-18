@@ -11,6 +11,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 /** Turns a position into a postal address. */
@@ -73,30 +75,54 @@ class GeocoderAddressLookup(private val context: Context) : AddressLookup {
                 }
             }
         } else {
-            // Not withContext: it would wait for the blocking call even after the timeout.
-            // This way only the waiting is cancelled; a hung call keeps just its IO thread.
-            suspendCancellableCoroutine { continuation ->
-                Dispatchers.IO.asExecutor().execute {
-                    val result = try {
-                        @Suppress("DEPRECATION")
-                        kotlin.Result.success(geocoder.getFromLocation(position.latitude, position.longitude, 1).orEmpty())
-                    } catch (e: IOException) {
-                        kotlin.Result.failure(e)
-                    } catch (_: IllegalArgumentException) {
-                        // Invalid coordinates (e.g. from a hand-edited backup): treated as "no
-                        // address", so the spot is not looked up again on every start.
-                        kotlin.Result.success(emptyList())
-                    } catch (e: RuntimeException) {
-                        // Uncaught on this thread it would crash the app, not reach the caller.
-                        kotlin.Result.failure(e)
-                    }
-                    if (continuation.isActive) continuation.resume(result)
+            blockingCallOnce(blockingCallPending, Dispatchers.IO.asExecutor()) {
+                try {
+                    @Suppress("DEPRECATION")
+                    kotlin.Result.success(geocoder.getFromLocation(position.latitude, position.longitude, 1).orEmpty())
+                } catch (e: IOException) {
+                    kotlin.Result.failure(e)
+                } catch (_: IllegalArgumentException) {
+                    // Invalid coordinates (e.g. from a hand-edited backup): treated as "no
+                    // address", so the spot is not looked up again on every start.
+                    kotlin.Result.success(emptyList())
+                } catch (e: RuntimeException) {
+                    // Uncaught on that thread it would crash the app, not reach the caller.
+                    kotlin.Result.failure(e)
                 }
             }
         }
 
     private companion object {
         const val TIMEOUT_MILLIS = 20_000L
+
+        /** Shared by all instances: the hung thread belongs to the process, not the instance. */
+        val blockingCallPending = AtomicBoolean(false)
+    }
+}
+
+/**
+ * Runs the blocking [call] on [executor] and waits for it. Not withContext: that would keep
+ * waiting for the call even after a timeout; this way only the waiting is cancelled. A call
+ * that never returns (some geocoders while offline) keeps its thread, so only one may be
+ * pending: while [pending] is set, this fails at once and the caller tries again later.
+ */
+internal suspend fun <T> blockingCallOnce(
+    pending: AtomicBoolean,
+    executor: Executor,
+    call: () -> kotlin.Result<T>,
+): kotlin.Result<T> {
+    if (!pending.compareAndSet(false, true)) {
+        return kotlin.Result.failure(IOException("previous blocking call still pending"))
+    }
+    return suspendCancellableCoroutine { continuation ->
+        executor.execute {
+            val result = try {
+                call()
+            } finally {
+                pending.set(false)
+            }
+            if (continuation.isActive) continuation.resume(result)
+        }
     }
 }
 
