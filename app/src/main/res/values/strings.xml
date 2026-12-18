@@ -11,6 +11,7 @@
     <string name="action_edit">Edit</string>
     <string name="action_show_list">Spot list</string>
     <string name="action_my_location">My location</string>
+    <string name="action_north_up">North up</string>
     <string name="action_back">Back</string>
     <string name="action_share">Share</string>
     <string name="title_spots">Spots</string>

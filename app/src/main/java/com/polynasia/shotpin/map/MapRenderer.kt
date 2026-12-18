@@ -62,6 +62,9 @@ sealed interface CameraRequest {
      * or is heading to, so it neither undoes a running zoom nor a fly-in.
      */
     data class Follow(val target: GeoPoint, override val id: Long) : CameraRequest
+
+    /** Turns the map back to north up, keeping the center and zoom (or where they are heading). */
+    data class NorthUp(override val id: Long) : CameraRequest
 }
 
 /** One-shot request to show a marker's label, e.g. after jumping to a spot from the list. */
@@ -89,6 +92,8 @@ interface MapRenderer {
         onCameraGestureStart: () -> Unit,
         /** The camera stopped moving. */
         onCameraIdle: (view: CameraView, gesture: CameraGesture) -> Unit,
+        /** Map rotation, degrees clockwise from north up; also while it changes. */
+        onBearingChanged: (Float) -> Unit,
         modifier: Modifier,
     )
 }

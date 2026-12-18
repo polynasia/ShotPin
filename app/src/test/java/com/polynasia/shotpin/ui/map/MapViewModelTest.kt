@@ -441,6 +441,28 @@ class MapViewModelTest {
     }
 
     @Test
+    fun northUpAsksTheMapToTurnAndKeepsFollowing() = runTest(dispatcher) {
+        val vm = followingViewModel()
+        vm.onBearingChanged(37f)
+        assertEquals(37f, vm.bearing.value)
+
+        vm.northUp()
+        assertTrue(vm.camera.value is CameraRequest.NorthUp)
+        assertTrue(vm.following.value)
+    }
+
+    @Test
+    fun theNorthButtonShowsOnlyWhenTheMapIsTurned() {
+        assertFalse(isRotated(0f))
+        assertFalse(isRotated(0.3f))
+        assertFalse(isRotated(359.8f))
+        assertFalse(isRotated(-0.2f))
+        assertTrue(isRotated(12f))
+        assertTrue(isRotated(-12f))
+        assertTrue(isRotated(359f))
+    }
+
+    @Test
     fun distancesAreFormattedForAGlance() {
         assertEquals("8 m", formatDistance(8.4))
         assertEquals("140 m", formatDistance(137.0))

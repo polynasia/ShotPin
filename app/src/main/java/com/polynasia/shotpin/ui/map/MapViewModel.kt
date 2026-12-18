@@ -353,6 +353,19 @@ class MapViewModel(
         _camera.value = CameraRequest.Follow(target, ++requestIds)
     }
 
+    /** Map rotation in degrees (0 = north up), as the map reports it. */
+    private val _bearing = MutableStateFlow(0f)
+    val bearing: StateFlow<Float> = _bearing.asStateFlow()
+
+    fun onBearingChanged(degrees: Float) {
+        _bearing.value = degrees
+    }
+
+    /** Turns the map back to north up; following, center and zoom stay. */
+    fun northUp() {
+        _camera.value = CameraRequest.NorthUp(++requestIds)
+    }
+
     private fun zoomBy(delta: Float) {
         _camera.value = CameraRequest.ZoomBy(delta, ++requestIds)
     }

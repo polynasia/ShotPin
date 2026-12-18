@@ -71,6 +71,7 @@ object GoogleMapRenderer : MapRenderer {
         onMarkerLabelClick: (Long) -> Unit,
         onCameraGestureStart: () -> Unit,
         onCameraIdle: (view: CameraView, gesture: CameraGesture) -> Unit,
+        onBearingChanged: (Float) -> Unit,
         modifier: Modifier,
     ) {
         val context = LocalContext.current
@@ -103,14 +104,22 @@ object GoogleMapRenderer : MapRenderer {
                     (pending.target ?: current.target) to (baseZoom + camera.delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
                 }
                 is CameraRequest.Follow -> camera.target.toLatLng() to (pending.zoom ?: current.zoom)
+                is CameraRequest.NorthUp -> (pending.target ?: current.target) to (pending.zoom ?: current.zoom)
             }
-            val update = CameraUpdateFactory.newLatLngZoom(target, zoom)
+            // newLatLngZoom keeps the map's rotation; only "north up" sets it, and a request
+            // cutting into that turn must finish it rather than keep the half-way rotation.
+            val bearing = if (camera is CameraRequest.NorthUp) 0f else pending.bearing
+            val update = if (bearing != null) {
+                CameraUpdateFactory.newCameraPosition(CameraPosition(target, zoom, 0f, bearing))
+            } else {
+                CameraUpdateFactory.newLatLngZoom(target, zoom)
+            }
             if (camera is CameraRequest.MoveTo && !camera.animate) {
                 pending.clear()
                 cameraState.move(update)
                 return@LaunchedEffect
             }
-            pending.start(camera.id, target, zoom)
+            pending.start(camera.id, target, zoom, bearing)
             try {
                 // Following glides slowly, so steps of a few meters read as gliding, not jumps.
                 cameraState.animate(update, if (camera is CameraRequest.Follow) FOLLOW_ANIMATION_MS else Int.MAX_VALUE)
@@ -128,6 +137,12 @@ object GoogleMapRenderer : MapRenderer {
 
         val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
         val currentOnGestureStart by rememberUpdatedState(onCameraGestureStart)
+        val currentOnBearingChanged by rememberUpdatedState(onBearingChanged)
+        LaunchedEffect(cameraState) {
+            snapshotFlow { cameraState.position.bearing }
+                .distinctUntilChanged()
+                .collect { currentOnBearingChanged(it) }
+        }
         LaunchedEffect(cameraState) {
             // Zoom when the user's gesture started. Taken when the reason turns to GESTURE, not
             // when movement starts: a gesture stopping an animation may never let isMoving drop,
@@ -178,6 +193,8 @@ object GoogleMapRenderer : MapRenderer {
                 myLocationButtonEnabled = false,
                 zoomControlsEnabled = false,
                 mapToolbarEnabled = false,
+                // Its place (top left) is under the filter chips; the app shows its own north button.
+                compassEnabled = false,
                 // Always straight from above: a tilt gesture would end following without moving
                 // the center, and direction arrows read best flat.
                 tiltGesturesEnabled = false,
@@ -320,10 +337,15 @@ private class PendingMove {
     var zoom: Float? = null
         private set
 
-    fun start(id: Long, target: LatLng, zoom: Float) {
+    /** Set only while turning to a fixed rotation ("north up"); null keeps the current one. */
+    var bearing: Float? = null
+        private set
+
+    fun start(id: Long, target: LatLng, zoom: Float, bearing: Float?) {
         owner = id
         this.target = target
         this.zoom = zoom
+        this.bearing = bearing
     }
 
     fun finish(id: Long) {
@@ -334,6 +356,7 @@ private class PendingMove {
         owner = null
         target = null
         zoom = null
+        bearing = null
     }
 }
 

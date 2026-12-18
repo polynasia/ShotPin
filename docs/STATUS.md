@@ -88,7 +88,10 @@ Build, lint and unit tests in one run (repo root):
   when a newer request cancels the effect, since that one reads it right after) so quick
   zoom taps add up and following keeps a fly-in's zoom; applied camera and label request
   ids are saved so they are not replayed when the map is shown again. Tilt gestures are
-  off (a tilt would end following without moving the center). Direction arrows share one
+  off (a tilt would end following without moving the center). Camera moves use
+  `newLatLngZoom`, which keeps the rotation; only `CameraRequest.NorthUp` resets it
+  (`PendingMove.bearing`: a request cutting into that turn finishes it). The
+  system compass is off; the screen draws its own north button from `onBearingChanged`. Direction arrows share one
   bitmap.
   `location/LocationSource` is the interface the ViewModel uses (faked in tests).
   `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
@@ -213,7 +216,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.39: 144 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 43 `MapViewModelTest`, 3 `CompassTest`,
+Last updated in 0.1.40: 146 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 45 `MapViewModelTest`, 3 `CompassTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 14 `BackupManagerTest`, 4 `CategoryFilterTest`, 7 `SpotExporterTest`,
@@ -224,6 +227,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.40: own north button (map rotated only); the system compass is off.
 - 0.1.39: review fixes: "Pin" before any chosen place saves a fix; a chosen place cancels
   pending centering (the location provider no longer swallows the cancel); camera
   animations add up again; distance label kept on pill taps; tilt off; one shared arrow

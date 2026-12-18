@@ -50,6 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -95,6 +99,7 @@ fun MapScreen(
     val label by viewModel.label.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
     val centerDistance by viewModel.centerDistance.collectAsStateWithLifecycle()
+    val bearing by viewModel.bearing.collectAsStateWithLifecycle()
     val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val noDescription = stringResource(R.string.label_no_description)
@@ -222,6 +227,13 @@ fun MapScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // On top: the column grows upwards, so the other buttons keep their places when
+                // this one comes and goes (no mis-taps right after "north up").
+                if (isRotated(bearing)) {
+                    SmallFloatingActionButton(onClick = viewModel::northUp) {
+                        NorthNeedle(bearing, stringResource(R.string.action_north_up))
+                    }
+                }
                 SmallFloatingActionButton(onClick = viewModel::cycleViewType) {
                     Icon(Icons.Filled.Layers, stringResource(viewTypeAction(viewType.next())))
                 }
@@ -271,6 +283,7 @@ fun MapScreen(
                 onCameraGestureStart = viewModel::onCameraGestureStart,
                 onMarkerClick = viewModel::onMarkerClick,
                 onCameraIdle = viewModel::onCameraIdle,
+                onBearingChanged = viewModel::onBearingChanged,
                 modifier = Modifier.fillMaxSize(),
             )
             Crosshair(Modifier.align(Alignment.Center))
@@ -341,6 +354,47 @@ private fun Crosshair(modifier: Modifier = Modifier) {
 }
 
 private val CROSSHAIR = Color(0xFFFF1744)
+
+/** Below half a degree off north the map counts as north up (no button). */
+internal fun isRotated(bearing: Float): Boolean {
+    val off = ((bearing % 360f) + 360f) % 360f
+    return off > 0.5f && off < 359.5f
+}
+
+/**
+ * Compass needle turned against the map's rotation, so its red tip points to north on the
+ * map, like the system compass it replaces.
+ */
+@Composable
+private fun NorthNeedle(bearing: Float, contentDescription: String) {
+    val tail = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(
+        Modifier
+            .size(24.dp)
+            .rotate(-bearing)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val half = size.width * 0.22f
+        val tip = Path().apply {
+            moveTo(cx, 0f)
+            lineTo(cx + half, cy)
+            lineTo(cx - half, cy)
+            close()
+        }
+        val back = Path().apply {
+            moveTo(cx, size.height)
+            lineTo(cx + half, cy)
+            lineTo(cx - half, cy)
+            close()
+        }
+        drawPath(tip, NEEDLE_NORTH)
+        drawPath(back, tail)
+    }
+}
+
+private val NEEDLE_NORTH = Color(0xFFE53935)
 
 @Composable
 private fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}) {

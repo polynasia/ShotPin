@@ -28,6 +28,11 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   following and an empty one otherwise. When "Pin" would save the center, a small label
   under the crosshair gives the distance from the user's position ("140 m", "1.2 km"); it
   hides while the map moves and when no position is known.
+- [done] North button: shown on top of the map buttons only while the map is rotated (on
+  top, so the other buttons do not move when it comes and goes); its
+  needle turns with the map (red tip to north). A tap turns the map back to north up,
+  keeping center, zoom and following. The system compass is off (its place is under the
+  filter chips).
 - [done] "My location" re-centers the map at zoom level 19; zoom +/- buttons; layer button cycles road map
   (dark style), satellite, satellite with labels (remembered).
 - [done] Markers for all spots, colored by category (uncategorized: red). A tap shows the
