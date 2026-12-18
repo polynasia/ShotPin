@@ -71,8 +71,8 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   at a fix (held upright: where the back camera looks; flat: where the phone's top points).
   In the editor: shown as "NE, 47°", set by one of the eight compass points or "None" (a
   measured value stays until one is picked), or "Measure direction" (with a compass) takes
-  where the phone points now. On the map an arrow from the pin shows it; it turns with
-  the map.
+  where the phone points now. On the map a translucent viewing cone (about 50° wide) in
+  the pin's color shows it from zoom 16 on; it turns with the map.
 - [done] Edit screen: description and notes, each by text or by voice with its own mic
   (a round button in the accent color: tinted at rest, filled with a stop symbol and the
   field outlined while listening; Android `SpeechRecognizer`, German, on-device if the

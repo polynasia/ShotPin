@@ -435,7 +435,7 @@ class MapViewModelTest {
         val vm = newViewModel()
         vm.onCameraIdle(CameraView(GeoPoint(48.1001, 11.5), 19f), CameraGesture.PAN)
         runCurrent()
-        vm.onMarkerClick() // a pill or arrow: the camera does not move, no idle follows
+        vm.onMarkerClick() // a pill or cone: the camera does not move, no idle follows
         runCurrent()
         assertEquals(11.1, vm.centerDistance.value!!, 0.1)
     }

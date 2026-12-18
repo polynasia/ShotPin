@@ -2,7 +2,7 @@ package com.polynasia.shotpin.map.google
 
 import android.graphics.Bitmap
 import android.graphics.Paint
-import androidx.core.graphics.createBitmap
+import android.graphics.RectF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -43,6 +45,7 @@ import com.polynasia.shotpin.R
 import com.polynasia.shotpin.map.CameraGesture
 import com.polynasia.shotpin.map.CameraRequest
 import com.polynasia.shotpin.map.CameraView
+import com.polynasia.shotpin.map.DIRECTIONS_MIN_ZOOM
 import com.polynasia.shotpin.map.LabelRequest
 import com.polynasia.shotpin.map.MapMarker
 import com.polynasia.shotpin.map.MapRenderer
@@ -52,6 +55,7 @@ import com.polynasia.shotpin.map.mapTitle
 import com.polynasia.shotpin.map.markerHue
 import com.polynasia.shotpin.model.GeoPoint
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
@@ -172,6 +176,7 @@ object GoogleMapRenderer : MapRenderer {
 
         // Titles only when zoomed in far enough to keep the map readable.
         val showTitles by remember { derivedStateOf { cameraState.position.zoom >= TITLES_MIN_ZOOM } }
+        val showDirections by remember { derivedStateOf { cameraState.position.zoom >= DIRECTIONS_MIN_ZOOM } }
         val titleColors = TitleColors(
             background = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
             text = MaterialTheme.colorScheme.onSurface,
@@ -196,13 +201,13 @@ object GoogleMapRenderer : MapRenderer {
                 // Its place (top left) is under the filter chips; the app shows its own north button.
                 compassEnabled = false,
                 // Always straight from above: a tilt gesture would end following without moving
-                // the center, and direction arrows read best flat.
+                // the center, and viewing cones read best flat.
                 tiltGesturesEnabled = false,
             ),
             onMapLongClick = { onMapLongClick(it.toGeoPoint()) },
         ) {
-            // One bitmap for all direction arrows; each marker only rotates it.
-            val arrowIcon = remember(density) { BitmapDescriptorFactory.fromBitmap(arrowBitmap(density)) }
+            // One cone bitmap per pin color, shared by all spots of that color; markers rotate it.
+            val coneIcons = remember(density) { mutableMapOf<Float, BitmapDescriptor>() }
             markers.forEach { marker ->
                 key(marker.id) {
                     val state = rememberUpdatedMarkerState(position = marker.position.toLatLng())
@@ -243,10 +248,13 @@ object GoogleMapRenderer : MapRenderer {
                     }
                     marker.headingDegrees?.let { heading ->
                         // Flat: turns with the map, so it keeps pointing the real direction.
-                        // Its foot sits on the spot; drawn behind the pin.
+                        // Its apex sits on the spot; drawn behind the pin.
                         Marker(
                             state = rememberUpdatedMarkerState(position = marker.position.toLatLng()),
-                            icon = arrowIcon,
+                            icon = coneIcons.getOrPut(markerHue(marker.colorArgb)) {
+                                BitmapDescriptorFactory.fromBitmap(coneBitmap(density, markerHue(marker.colorArgb)))
+                            },
+                            visible = showDirections,
                             anchor = Offset(0.5f, 1f),
                             flat = true,
                             rotation = heading,
@@ -289,40 +297,38 @@ object GoogleMapRenderer : MapRenderer {
 
 private const val MIN_ZOOM = 2f
 
-private const val ARROW_ARGB = 0xFF263238.toInt()
+/** Half the opening angle of the viewing cone. */
+private const val CONE_HALF_ANGLE = 25f
 
 /**
- * Direction arrow, pointing up (north before rotation), its foot at the bottom center; dark
- * with a white edge for maps and satellite alike.
+ * Viewing cone pointing up (north before rotation), its apex at the bottom center: a
+ * translucent wedge without an edge, in the pin's color, so it reads as that spot's view.
  */
-private fun arrowBitmap(density: Float): Bitmap {
-    fun dp(value: Float) = value * density
-    val bitmap = createBitmap(dp(20f).roundToInt(), dp(44f).roundToInt())
-    val canvas = android.graphics.Canvas(bitmap)
-    val cx = bitmap.width / 2f
-    val head = android.graphics.Path().apply {
-        moveTo(cx, dp(1.5f))
-        lineTo(bitmap.width - dp(2f), dp(12f))
-        lineTo(dp(2f), dp(12f))
+private fun coneBitmap(density: Float, hue: Float): Bitmap {
+    val radius = 44f * density
+    val halfWidth = radius * sin(Math.toRadians(CONE_HALF_ANGLE.toDouble())).toFloat()
+    val bitmap = createBitmap((2 * halfWidth).roundToInt().coerceAtLeast(1), radius.roundToInt())
+    val apexX = bitmap.width / 2f
+    val apexY = bitmap.height.toFloat()
+    val wedge = android.graphics.Path().apply {
+        moveTo(apexX, apexY)
+        arcTo(
+            RectF(apexX - radius, apexY - radius, apexX + radius, apexY + radius),
+            -90f - CONE_HALF_ANGLE,
+            2 * CONE_HALF_ANGLE,
+        )
         close()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        // Close to the default marker of the same hue, at about a third opacity.
+        color = android.graphics.Color.HSVToColor(CONE_ALPHA, floatArrayOf(hue, 0.85f, 0.9f))
+        style = Paint.Style.FILL
     }
-    // White edge first, then the dark arrow on top.
-    paint.color = android.graphics.Color.WHITE
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = dp(6f)
-    canvas.drawLine(cx, dp(10f), cx, bitmap.height - dp(3f), paint)
-    paint.strokeWidth = dp(3f)
-    canvas.drawPath(head, paint)
-    paint.color = ARROW_ARGB
-    canvas.drawLine(cx, dp(10f), cx, bitmap.height - dp(3f), paint)
-    paint.style = Paint.Style.FILL
-    canvas.drawPath(head, paint)
+    android.graphics.Canvas(bitmap).drawPath(wedge, paint)
     return bitmap
 }
+
+private const val CONE_ALPHA = 0x5A // about 35 %
 
 /** Long enough to look like gliding, well below the ~3 s between location updates. */
 private const val FOLLOW_ANIMATION_MS = 1_000
