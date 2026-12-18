@@ -169,6 +169,7 @@ class MapViewModelTest {
     fun pickModeStaysAfterSavingAtCenter() = runTest(dispatcher) {
         location.lastKnown = here
         val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 17f))
         vm.onCameraIdle(CameraView(GeoPoint(48.2, 11.5), 17f), byGesture = true)
         runCurrent()
         assertTrue(vm.pickMode.value)
@@ -183,6 +184,7 @@ class MapViewModelTest {
     fun gestureAwayFromOwnPositionStartsPickModeAndBackEndsIt() = runTest(dispatcher) {
         location.lastKnown = here
         val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f))
         vm.onCameraIdle(CameraView(GeoPoint(48.101, 11.5), 19f), byGesture = true)
         runCurrent()
         assertTrue(vm.pickMode.value)
@@ -204,9 +206,27 @@ class MapViewModelTest {
     }
 
     @Test
+    fun zoomGesturesNeverSwitch() = runTest(dispatcher) {
+        location.lastKnown = here
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 18f))
+        // Pinch around the fingers: own dot far off-center afterwards, still "Pin here".
+        vm.onCameraIdle(CameraView(GeoPoint(48.1005, 11.5005), 19f), byGesture = true)
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+
+        vm.onMapLongClick(GeoPoint(47.0, 10.0))
+        // Pinch back onto the own position: pick mode stays as well.
+        vm.onCameraIdle(CameraView(here, 17f), byGesture = true)
+        runCurrent()
+        assertTrue(vm.pickMode.value)
+    }
+
+    @Test
     fun gestureWithoutAKnownPositionStartsPickMode() = runTest(dispatcher) {
         location.lastKnown = null
         val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f))
         vm.onCameraIdle(CameraView(here, 19f), byGesture = true)
         runCurrent()
         assertTrue(vm.pickMode.value)
@@ -243,6 +263,7 @@ class MapViewModelTest {
     fun panWithoutPermissionDoesNotKeepPickModeAfterTheGrant() = runTest(dispatcher) {
         location.permission = false
         val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 15f))
         vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true)
         runCurrent()
         assertFalse(vm.pickMode.value)
@@ -260,6 +281,7 @@ class MapViewModelTest {
         val vm = newViewModel()
         vm.centerOnStart()
         runCurrent()
+        vm.onCameraIdle(CameraView(here, 15f))
         vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true)
         runCurrent()
         assertTrue(vm.pickMode.value)

@@ -15,11 +15,11 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
   system location switch on; otherwise a hint offers "Allow" or "Turn on" and nothing is
   saved.
 - [done] A crosshair (fixed magenta) always marks the map center. Pick mode: once the user's
-  own pan or zoom gesture leaves their position outside the crosshair (more than 20 dp from
+  own pan gesture leaves their position outside the crosshair (more than 20 dp from
   the center, or the position is unknown), the crosshair turns solid and the button turns
   into "Pin point" (crosshair icon), saving the center; otherwise the crosshair is pale and
-  "Pin here" saves the GPS position. Walking off-center, zoom buttons and jumps from the
-  list do not switch. Panning back onto the own dot or "My location" switches back to
+  "Pin here" saves the GPS position. Walking off-center, zoom gestures (pinch, double tap;
+  they zoom around the fingers), zoom buttons and jumps from the list do not switch. Panning back onto the own dot or "My location" switches back to
   "Pin here"; saving keeps the map and the mode. Each switch gives a short vibration. Long
   press glides the map to the pressed point (same zoom) and turns pick mode on. Without
   location permission it is always "Pin point".

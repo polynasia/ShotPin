@@ -76,7 +76,7 @@ Build, lint and unit tests in one run (repo root):
   "moved by gesture"); `map/google/GoogleMapRenderer.kt` is the only Google Maps code
   (gesture = `cameraMoveStartedReason` of the move that just ended). Provider choice:
   `AppContainer.mapRenderer`.
-- `ui/map/MapViewModel.kt`: pick mode (decided on gesture idles against the last known
+- `ui/map/MapViewModel.kt`: pick mode (decided on gesture idles without zoom change against the last known
   location via `ui/map/PickMode`: Web Mercator distance in dp against the crosshair radius
   `RING_DP`, which the screen's crosshair overlay also draws), pin at center or here, start centering (once; cancelled by a list
   focus; "no saved view" decided at creation because the map saves its first idle view at
@@ -201,7 +201,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.32: 118 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 23 `MapViewModelTest`, 4 `PickModeTest`,
+Last updated in 0.1.33: 119 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 24 `MapViewModelTest`, 4 `PickModeTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
@@ -212,6 +212,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.33: zoom gestures no longer switch between "Pin here" and "Pin point".
 - 0.1.32: crosshair always visible in fixed magenta; "Pin point" as soon as the own dot is
   outside it.
 - 0.1.31: sandbox builds use Google's Maven Central mirror.

@@ -198,16 +198,19 @@ class MapViewModel(
     fun cycleViewType() = settings.setMapViewType(viewType.value.next())
 
     /**
-     * The camera stopped. After a gesture, pick mode follows whether the user's position lies
-     * outside the crosshair; an unknown position counts as away. Programmatic moves (zoom buttons,
-     * jumps from the list) leave it as it is.
+     * The camera stopped. After a pan, pick mode follows whether the user's position lies
+     * outside the crosshair; an unknown position counts as away. Programmatic moves (zoom
+     * buttons, jumps from the list) and zoom gestures leave it as it is: pinch and double tap
+     * zoom around the fingers, so the own dot slides out of the crosshair although the user
+     * only wanted a closer look.
      */
     fun onCameraIdle(view: CameraView, byGesture: Boolean = false) {
         settings.saveCameraView(view)
+        val zoomed = view.zoom != lastView.zoom
         lastView = view
         // Without permission the screen treats it as "Pin point" anyway; deciding here would only
         // leave pick mode on after a later grant.
-        if (!byGesture || !location.hasPermission()) return
+        if (!byGesture || zoomed || !location.hasPermission()) return
         pickJob?.cancel()
         pickJob = viewModelScope.launch {
             val own = location.lastKnownLocation()
