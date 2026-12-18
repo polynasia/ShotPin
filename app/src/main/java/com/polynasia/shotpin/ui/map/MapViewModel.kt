@@ -216,11 +216,6 @@ class MapViewModel(
         gestureActive = true
     }
 
-    /** The map stays where it is; "My location" follows again. */
-    fun stopFollowing() {
-        _following.value = false
-    }
-
     /** Showing a marker's label: following would slide it off the screen with the next fix. */
     fun onMarkerClick() {
         _following.value = false
@@ -312,8 +307,11 @@ class MapViewModel(
         const val LOCATION_ZOOM = 19f
         const val FOCUS_ZOOM = 17f
 
-        /** Following ignores smaller moves of the fix (GPS jitter). */
-        const val FOLLOW_MIN_METERS = 3.0
+        /**
+         * Following ignores smaller moves of the fix (GPS jitter); the location updates
+         * themselves only come every 2 m, so less would change nothing.
+         */
+        const val FOLLOW_MIN_METERS = 2.0
 
         /** Germany as a whole, for the very first start without a known position. */
         val OVERVIEW = CameraView(GeoPoint(51.16, 10.45), 5.5f)

@@ -13,12 +13,11 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 - [done] A crosshair (fixed red) always marks the map center, and one button "Pin" saves a
   spot at once, then opens it for details; going back right away keeps it as it is.
 - [done] Following: after the start centering and "My location" the map keeps the user's
-  position under the crosshair (it moves only for changes over about 3 m, so GPS jitter
-  does not make it twitch). While following, "Pin" saves a fresh fix; that needs precise
+  position under the crosshair, gliding over about a second (it moves only for changes
+  over 2 m, so GPS jitter does not make it twitch). While following, "Pin" saves a fresh fix; that needs precise
   location and the system location switch on, otherwise a hint offers "Allow" or "Turn on"
   and nothing is saved. Panning, a long press (glides the map to the pressed point, same
-  zoom), tapping a marker (its label would slide away), a jump from the list or the button
-  "Stop following" (next to "My location", shown only while following; the map stays) end
+  zoom), tapping a marker (its label would slide away) or a jump from the list end
   following, and "Pin" then saves the map center (no location permission needed). Zoom gestures (pinch, double tap) keep following and put the
   map back on the user. Start and end of following (except the first start) give a short
   vibration. Without location permission the map never follows.

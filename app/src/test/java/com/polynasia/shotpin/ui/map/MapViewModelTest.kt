@@ -230,11 +230,11 @@ class MapViewModelTest {
         vm.onCameraIdle(CameraView(here, 19f))
         val before = vm.camera.value
 
-        location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // about 1 m
+        location.updates.tryEmit(GeoPoint(48.100015, 11.5)) // about 1.7 m
         runCurrent()
         assertTrue(vm.camera.value === before)
 
-        val walkedOn = GeoPoint(48.1001, 11.5) // about 11 m
+        val walkedOn = GeoPoint(48.100025, 11.5) // about 2.8 m
         location.updates.tryEmit(walkedOn)
         runCurrent()
         // Follow keeps whatever zoom the camera has or is heading to (zoom buttons, fly-in).
@@ -255,25 +255,6 @@ class MapViewModelTest {
         location.updates.tryEmit(GeoPoint(48.10001, 11.5)) // the same place, glide still running
         runCurrent()
         assertTrue(vm.camera.value === flyIn)
-    }
-
-    @Test
-    fun stopFollowingKeepsTheMapAndPinsTheCenter() = runTest(dispatcher) {
-        val vm = followingViewModel()
-        backgroundScope.launch { vm.followLocation() }
-        runCurrent() // subscribe before the first emit; the shared flow keeps no replay
-        vm.onCameraIdle(CameraView(here, 19f))
-        val before = vm.camera.value
-
-        vm.stopFollowing()
-        assertFalse(vm.following.value)
-        location.updates.tryEmit(GeoPoint(48.1001, 11.5)) // walked on
-        runCurrent()
-        assertTrue(vm.camera.value === before)
-
-        vm.pin()
-        waitFor { spots().isNotEmpty() }
-        assertEquals(here, spots().single().let { GeoPoint(it.latitude, it.longitude) })
     }
 
     @Test

@@ -102,7 +102,8 @@ object GoogleMapRenderer : MapRenderer {
             }
             pending.start(camera.id, target, zoom)
             try {
-                cameraState.animate(update)
+                // Following glides slowly, so steps of a few meters read as gliding, not jumps.
+                cameraState.animate(update, if (camera is CameraRequest.Follow) FOLLOW_ANIMATION_MS else Int.MAX_VALUE)
             } finally {
                 // Also on a gesture interrupting the animation; a newer request re-sets it.
                 pending.finish(camera.id)
@@ -236,6 +237,9 @@ object GoogleMapRenderer : MapRenderer {
 }
 
 private const val MIN_ZOOM = 2f
+
+/** Long enough to look like gliding, well below the ~3 s between location updates. */
+private const val FOLLOW_ANIMATION_MS = 1_000
 /** Google Maps' highest level for most places. */
 private const val MAX_ZOOM = 21f
 
