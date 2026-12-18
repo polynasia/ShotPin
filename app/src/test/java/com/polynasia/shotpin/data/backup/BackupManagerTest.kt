@@ -203,6 +203,23 @@ class BackupManagerTest {
     }
 
     @Test
+    fun accuracyAndDirectionRoundTrip() = runTest {
+        val source = newDatabase()
+        val repo = SpotRepository(source, store)
+        repo.createSpot(GeoPoint(1.0, 2.0), "Pinned", null, now = 1_000, accuracyMeters = 7.5f, headingDegrees = 47.25f)
+        repo.createSpot(GeoPoint(3.0, 4.0), "Picked", null, now = 2_000)
+        val target = newDatabase()
+
+        BackupManager(target, store).restore(ByteArrayInputStream(backupOf(source)))
+
+        val byDescription = target.spotDao().getAll().associateBy { it.description }
+        assertEquals(7.5f, byDescription.getValue("Pinned").accuracyMeters)
+        assertEquals(47.25f, byDescription.getValue("Pinned").headingDegrees)
+        assertEquals(null, byDescription.getValue("Picked").accuracyMeters)
+        assertEquals(null, byDescription.getValue("Picked").headingDegrees)
+    }
+
+    @Test
     fun damagedPhotoEntryIsReportedAsIoErrorAfterMerge() = runTest {
         val manifest = JSONObject()
             .put("format", BackupManager.FORMAT).put("version", 1).put("categories", JSONArray())

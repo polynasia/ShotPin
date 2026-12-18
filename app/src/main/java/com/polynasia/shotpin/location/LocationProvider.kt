@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** A position with its accuracy (meters, 68 % radius); null if the provider gave none. */
+data class Fix(val position: GeoPoint, val accuracyMeters: Float?)
+
 /** Location access as the map needs it; an interface so ViewModel tests can fake it. */
 interface LocationSource {
     fun hasPermission(): Boolean
@@ -40,7 +43,7 @@ interface LocationSource {
      * For saving a spot: a fresh fix, else the last known location only if it is recent;
      * a stale one could be kilometers from where the user stands now.
      */
-    suspend fun pinLocation(): GeoPoint?
+    suspend fun pinLocation(): Fix?
 
     /** Last known location only; immediate, possibly old or null. */
     suspend fun lastKnownLocation(): GeoPoint?
@@ -71,12 +74,15 @@ class LocationProvider(private val context: Context) : LocationSource {
      * Fresh fix with high accuracy; falls back to the last known location when no fix
      * arrives in time (e.g. indoors), so "pin here" never blocks for long.
      */
-    override suspend fun currentLocation(): GeoPoint? = currentLocation(10_000, maxFallbackAgeMillis = null)
+    override suspend fun currentLocation(): GeoPoint? =
+        currentLocation(10_000, maxFallbackAgeMillis = null)?.let { GeoPoint(it.latitude, it.longitude) }
 
-    override suspend fun pinLocation(): GeoPoint? = currentLocation(10_000, PIN_FALLBACK_MAX_AGE_MILLIS)
+    override suspend fun pinLocation(): Fix? = currentLocation(10_000, PIN_FALLBACK_MAX_AGE_MILLIS)?.let {
+        Fix(GeoPoint(it.latitude, it.longitude), if (it.hasAccuracy()) it.accuracy else null)
+    }
 
     /** [maxFallbackAgeMillis] null accepts a last known location of any age. */
-    suspend fun currentLocation(timeoutMillis: Long, maxFallbackAgeMillis: Long?): GeoPoint? {
+    private suspend fun currentLocation(timeoutMillis: Long, maxFallbackAgeMillis: Long?): Location? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
             PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) !=
@@ -95,9 +101,8 @@ class LocationProvider(private val context: Context) : LocationSource {
             // Stops the location request if the timeout hit first.
             cancellation.cancel()
         }
-        val location = fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
+        return fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
             ?.takeIf { maxFallbackAgeMillis == null || it.ageMillis() <= maxFallbackAgeMillis }
-        return location?.let { GeoPoint(it.latitude, it.longitude) }
     }
 
     private fun Location.ageMillis(): Long =

@@ -12,6 +12,7 @@ import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.data.db.PhotoEntity
+import com.polynasia.shotpin.location.HeadingSource
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.BackgroundResult
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,12 @@ data class SpotEditorState(
     val description: String = "",
     val notes: String = "",
     val categoryId: Long? = null,
+    /** GPS accuracy at pinning (meters); null for spots pinned elsewhere than at a fix. */
+    val accuracyMeters: Float? = null,
+    /** Viewing direction, degrees from true north; null: none. */
+    val headingDegrees: Float? = null,
+    /** A compass reading is under way. */
+    val measuring: Boolean = false,
 )
 
 /**
@@ -54,12 +61,19 @@ class SpotEditorViewModel(
     private val saveScope: CoroutineScope,
     /** App-wide: an import can finish after the editor is gone. */
     private val results: SendChannel<BackgroundResult>,
+    private val heading: HeadingSource,
     private val saveDelayMillis: Long = 500,
+    /** Set right after a pin at a vague fix; shown once as a hint. */
+    weakGpsMeters: Int? = null,
 ) : ViewModel() {
 
     sealed interface Event {
         data object Deleted : Event
+        data object NoCompassReading : Event
+        data class WeakGps(val accuracyMeters: Int) : Event
     }
+
+    val hasCompass: Boolean = heading.hasCompass()
 
     private val _state = MutableStateFlow(SpotEditorState())
     val state: StateFlow<SpotEditorState> = _state.asStateFlow()
@@ -82,6 +96,7 @@ class SpotEditorViewModel(
     private val saveLock = Mutex()
 
     init {
+        weakGpsMeters?.let { events.trySend(Event.WeakGps(it)) }
         viewModelScope.launch {
             val spot = repository.observeSpot(spotId).first()
             _state.value = if (spot == null) {
@@ -94,6 +109,8 @@ class SpotEditorViewModel(
                     description = spot.description,
                     notes = spot.notes,
                     categoryId = spot.categoryId,
+                    accuracyMeters = spot.accuracyMeters,
+                    headingDegrees = spot.headingDegrees,
                 )
             }
         }
@@ -129,6 +146,31 @@ class SpotEditorViewModel(
         if (!_state.value.loaded) return
         _state.update { it.copy(categoryId = categoryId) }
         saveNow()
+    }
+
+    /** One of the eight compass points (index into COMPASS_POINTS), or null for none. */
+    fun onDirectionPicked(pointIndex: Int?) {
+        if (!_state.value.loaded) return
+        setHeading(pointIndex?.let { it * 45f })
+    }
+
+    /** Takes the direction the phone points to now (the user aims it at the subject). */
+    fun measureDirection() {
+        val position = _state.value.position ?: return
+        if (_state.value.measuring) return
+        _state.update { it.copy(measuring = true) }
+        viewModelScope.launch {
+            val measured = heading.magneticHeading()?.let { heading.trueHeading(it, position) }
+            _state.update { it.copy(measuring = false) }
+            if (measured == null) events.send(Event.NoCompassReading) else setHeading(measured)
+        }
+    }
+
+    private fun setHeading(degrees: Float?) {
+        _state.update { it.copy(headingDegrees = degrees) }
+        saveScope.launch {
+            saveLock.withLock { if (!deleted) repository.setHeading(spotId, degrees) }
+        }
     }
 
     /** Called when the screen goes away; writes a pending text change at once. */
@@ -202,6 +244,8 @@ class SpotEditorViewModel(
 
     companion object {
         const val ARG_SPOT_ID = "spotId"
+        const val ARG_WEAK_GPS = "weakGps"
+        private const val KEY_WEAK_GPS_SHOWN = "weakGpsShown"
 
         val Factory = viewModelFactory {
             initializer {
@@ -212,6 +256,11 @@ class SpotEditorViewModel(
                     repository = container.spotRepository,
                     saveScope = container.appScope,
                     results = container.backgroundResults,
+                    heading = container.compass,
+                    // Once per pin: not again when the screen comes back after process death.
+                    weakGpsMeters = handle.get<Int>(ARG_WEAK_GPS)
+                        ?.takeIf { it >= 0 && handle.get<Boolean>(KEY_WEAK_GPS_SHOWN) != true }
+                        ?.also { handle[KEY_WEAK_GPS_SHOWN] = true },
                 )
             }
         }

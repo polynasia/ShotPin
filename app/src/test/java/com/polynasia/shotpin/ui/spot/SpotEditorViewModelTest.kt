@@ -6,6 +6,7 @@ import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.db.SpotEntity
+import com.polynasia.shotpin.location.FakeHeading
 import com.polynasia.shotpin.model.GeoPoint
 import com.polynasia.shotpin.ui.BackgroundResult
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,9 +52,10 @@ class SpotEditorViewModelTest {
     }
 
     private val results = Channel<BackgroundResult>(Channel.UNLIMITED)
+    private val heading = FakeHeading()
 
     private fun TestScope.editorFor(spotId: Long) =
-        SpotEditorViewModel(spotId, repository, saveScope = backgroundScope, results = results, saveDelayMillis = 500)
+        SpotEditorViewModel(spotId, repository, saveScope = backgroundScope, results = results, heading = heading, saveDelayMillis = 500)
 
     /**
      * Polls the database in real time. Room writes on its own threads, and polling (unlike
@@ -87,6 +90,59 @@ class SpotEditorViewModelTest {
         assertEquals("Lake", state.description)
         assertEquals(GeoPoint(47.5, 11.1), state.position)
         assertEquals(1_000L, state.createdAt)
+    }
+
+    @Test
+    fun showsAccuracyAndKeepsAMeasuredDirectionUntilOneIsPicked() = runTest(dispatcher) {
+        val id = repository.createSpot(GeoPoint(1.0, 2.0), accuracyMeters = 8f, headingDegrees = 47f)
+        val editor = editorFor(id)
+        loaded(editor)
+        assertEquals(8f, editor.state.value.accuracyMeters)
+        assertEquals(47f, editor.state.value.headingDegrees)
+
+        editor.onDirectionPicked(6) // W
+        runCurrent()
+        assertEquals(270f, awaitSpot(id) { it?.headingDegrees == 270f }?.headingDegrees)
+
+        editor.onDirectionPicked(null)
+        runCurrent()
+        assertEquals(null, awaitSpot(id) { it?.headingDegrees == null }?.headingDegrees)
+    }
+
+    @Test
+    fun measuringTakesTheTrueHeading() = runTest(dispatcher) {
+        heading.magnetic = 100f
+        heading.declination = -4f
+        val id = repository.createSpot(GeoPoint(1.0, 2.0))
+        val editor = editorFor(id)
+        loaded(editor)
+        assertTrue(editor.hasCompass)
+
+        editor.measureDirection()
+        runCurrent()
+        assertEquals(96f, awaitSpot(id) { it?.headingDegrees != null }?.headingDegrees)
+        assertFalse(editor.state.value.measuring)
+    }
+
+    @Test
+    fun aVaguePinIsReportedOnceWhenTheEditorOpens() = runTest(dispatcher) {
+        val id = repository.createSpot(GeoPoint(1.0, 2.0), accuracyMeters = 32f)
+        val editor = SpotEditorViewModel(
+            id, repository, saveScope = backgroundScope, results = results, heading = heading, weakGpsMeters = 32,
+        )
+        assertEquals(SpotEditorViewModel.Event.WeakGps(32), editor.eventFlow.first())
+    }
+
+    @Test
+    fun noCompassReadingSaysSo() = runTest(dispatcher) {
+        val id = repository.createSpot(GeoPoint(1.0, 2.0))
+        val editor = editorFor(id)
+        loaded(editor)
+        assertFalse(editor.hasCompass)
+
+        editor.measureDirection()
+        runCurrent()
+        assertEquals(SpotEditorViewModel.Event.NoCompassReading, editor.eventFlow.first())
     }
 
     @Test

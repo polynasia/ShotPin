@@ -38,6 +38,13 @@ data class SpotEntity(
      * offline); empty: looked up, nothing found.
      */
     val address: String? = null,
+    /** GPS accuracy (meters, 68 %) of a spot pinned at a fix (schema 4); null otherwise. */
+    val accuracyMeters: Float? = null,
+    /**
+     * Viewing direction, degrees clockwise from true north (schema 4): measured by the compass
+     * when pinning at a fix or in the editor, or picked there; null: none.
+     */
+    val headingDegrees: Float? = null,
     val categoryId: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,

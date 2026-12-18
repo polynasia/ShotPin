@@ -141,6 +141,8 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                         description = spot.description,
                         notes = spot.notes,
                         address = spot.address,
+                        accuracyMeters = spot.accuracyMeters,
+                        headingDegrees = spot.headingDegrees,
                         categoryId = spot.categoryId?.let(categoryIds::get),
                         createdAt = spot.createdAt,
                         updatedAt = spot.updatedAt,
@@ -193,6 +195,8 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
         val description: String,
         val notes: String,
         val address: String?,
+        val accuracyMeters: Float?,
+        val headingDegrees: Float?,
         val categoryId: Long?,
         val createdAt: Long,
         val updatedAt: Long,
@@ -228,6 +232,8 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                             .put("description", spot.description)
                             .put("notes", spot.notes)
                             .put("address", spot.address ?: JSONObject.NULL)
+                            .put("accuracyMeters", spot.accuracyMeters?.toDouble() ?: JSONObject.NULL)
+                            .put("headingDegrees", spot.headingDegrees?.toDouble() ?: JSONObject.NULL)
                             .put("categoryId", spot.categoryId ?: JSONObject.NULL)
                             .put("createdAt", spot.createdAt)
                             .put("updatedAt", spot.updatedAt)
@@ -261,6 +267,9 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
                 notes = spot.optString("notes", ""),
                 // Optional too (schema 3); missing means "look it up", like a new spot.
                 address = if (spot.isNull("address")) null else spot.getString("address"),
+                // Optional (schema 4); missing or null in older backups.
+                accuracyMeters = spot.optFloatOrNull("accuracyMeters"),
+                headingDegrees = spot.optFloatOrNull("headingDegrees"),
                 categoryId = if (spot.isNull("categoryId")) null else spot.getLong("categoryId"),
                 createdAt = spot.getLong("createdAt"),
                 updatedAt = spot.getLong("updatedAt"),
@@ -289,3 +298,6 @@ class BackupManager(private val database: ShotPinDatabase, private val photoStor
         private val SAFE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
     }
 }
+
+private fun JSONObject.optFloatOrNull(name: String): Float? =
+    if (!has(name) || isNull(name)) null else getDouble(name).toFloat()

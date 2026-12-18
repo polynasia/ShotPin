@@ -90,14 +90,19 @@ Build, lint and unit tests in one run (repo root):
   `AppSettings` also stores the map type and the last camera view (doubles as raw bits).
 - `data/db/`: Room entities `spots`, `categories`, `photos` (file names only), DAOs,
   database with default-category seeding. `data/SpotRepository.kt` on top. Schema
-  version 3 (`spots.notes` by `AutoMigration(1, 2)`, `spots.address` by
-  `AutoMigration(2, 3)`). Every schema change needs a
+  version 4 (`spots.notes` by `AutoMigration(1, 2)`, `spots.address` by
+  `AutoMigration(2, 3)`, `spots.accuracyMeters` and `spots.headingDegrees` by
+  `AutoMigration(3, 4)`). Every schema change needs a
   migration and a commit of the exported `app/schemas/.../<n>.json`; `MigrationTest`
   builds a database from an old exported schema and opens it with the current Room setup.
   Never use destructive migration: the phone's database holds the only copy of the spots.
 - `location/LocationProvider.kt`: fused location, fresh fix with timeout, falls back to
-  the last known location. `location/PinHere.kt`: the shared "pin here" rules (permission,
-  location switch, precise, recent fix) used by the map and the quick access window.
+  the last known location; `pinLocation` returns a `Fix` with accuracy. `location/PinHere.kt`:
+  the shared rules for pinning at a fix (permission, location switch, precise, recent fix;
+  stores accuracy and true heading, flags accuracy from 25 m) used by the map and the quick
+  access window. `location/Compass.kt`: `HeadingSource` (rotation vector sensor; upright =
+  back camera direction, flat = phone top; declination via `GeomagneticField`),
+  `compassPoint`; faked in tests by `FakeHeading` (test sources).
 - `location/AddressLookup.kt` (Android `Geocoder`, async API on 33+, 20 s timeout; before
   33 the blocking call may never return offline and keeps its thread, so at most one may
   be pending, `blockingCallOnce`) and
@@ -203,17 +208,19 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.37: 124 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 33 `MapViewModelTest`,
+Last updated in 0.1.38: 137 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 36 `MapViewModelTest`, 3 `CompassTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
-13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
-7 `DescriptionTextTest`, 8 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 2 `MigrationTest`, 4 `SpotListViewModelTest`, 5 `AddressResolverTest`, 1 `BlockingCallOnceTest`),
+14 `BackupManagerTest`, 4 `CategoryFilterTest`, 7 `SpotExporterTest`,
+7 `DescriptionTextTest`, 12 `SpotEditorViewModelTest`, 4 `QuickPinViewModelTest`, 3 `MigrationTest`, 4 `SpotListViewModelTest`, 5 `AddressResolverTest`, 1 `BlockingCallOnceTest`),
 all green.
 `SpotEditorViewModelTest` waits for Room by polling in real time, never by suspending:
 a suspended test lets `runTest` jump virtual time and run the debounced save, which would
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.38: GPS accuracy and viewing direction per spot (database schema 4): weak-GPS hint,
+  editor display, direction picker and compass measuring, arrow on the map, backup, CSV.
 - 0.1.37: "My location" shows whether the map follows; distance label under the crosshair.
 - 0.1.36: "Stop following" button removed again; following from 2 m, gliding over 1 s.
 - 0.1.35: "Stop following" button next to "My location".

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
+import com.polynasia.shotpin.location.HeadingSource
 import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.location.PinHere
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
  */
 class QuickPinViewModel(
     location: LocationSource,
+    heading: HeadingSource,
     repository: SpotRepository,
     /**
      * Outlives the ViewModel so a fix that arrives as the window goes away is still saved.
@@ -32,12 +34,13 @@ class QuickPinViewModel(
 ) : ViewModel() {
     sealed interface State {
         data object Saving : State
-        data class Saved(val spotId: Long) : State
+        /** [weakAccuracyMeters]: the fix was vague; the window says so. */
+        data class Saved(val spotId: Long, val weakAccuracyMeters: Int? = null) : State
         /** Why "pin here" could not save; never [PinHere.Result.Saved]. */
         data class Failed(val reason: PinHere.Result) : State
     }
 
-    private val pinHere = PinHere(location, repository)
+    private val pinHere = PinHere(location, heading, repository)
 
     private val _state = MutableStateFlow<State>(State.Saving)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -57,7 +60,7 @@ class QuickPinViewModel(
         val result = saveScope.async { runCatching { pinHere.save() }.getOrDefault(PinHere.Result.NoLocation) }
         viewModelScope.launch {
             _state.value = when (val done = result.await()) {
-                is PinHere.Result.Saved -> State.Saved(done.spotId)
+                is PinHere.Result.Saved -> State.Saved(done.spotId, done.weakAccuracyMeters)
                 else -> State.Failed(done)
             }
         }
@@ -67,7 +70,12 @@ class QuickPinViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as ShotPinApp).container
-                QuickPinViewModel(container.locationProvider, container.spotRepository, container.appScope)
+                QuickPinViewModel(
+                    container.locationProvider,
+                    container.compass,
+                    container.spotRepository,
+                    container.appScope,
+                )
             }
         }
     }

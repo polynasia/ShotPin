@@ -161,6 +161,8 @@ class SpotListViewModel(
                         createdAt = spot.createdAt,
                         notes = spot.notes,
                         address = spot.address,
+                        headingDegrees = spot.headingDegrees,
+                        accuracyMeters = spot.accuracyMeters,
                     )
                 }
             val content = SpotExporter(uncategorizedName).export(spots, format, title)

@@ -112,6 +112,13 @@ class MainActivity : ComponentActivity() {
                                 onShowList = { entry.navigate(ROUTE_LIST) },
                                 onShowSettings = { entry.navigate(ROUTE_SETTINGS) },
                                 onOpenSpot = { id -> entry.navigate("$ROUTE_SPOT/$id") },
+                                // The hint travels with the navigation: a snackbar sent now would
+                                // land on the map, which is still on screen, and go away with it.
+                                onOpenPinnedSpot = { id, weakGps ->
+                                    entry.navigate(
+                                        "$ROUTE_SPOT/$id" + (weakGps?.let { "?${SpotEditorViewModel.ARG_WEAK_GPS}=$it" } ?: ""),
+                                    )
+                                },
                             )
                         }
                         composable(ROUTE_LIST) { entry ->
@@ -135,8 +142,15 @@ class MainActivity : ComponentActivity() {
                             SettingsScreen(settings = container.settings, onBack = { entry.back() })
                         }
                         composable(
-                            "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}",
-                            arguments = listOf(navArgument(SpotEditorViewModel.ARG_SPOT_ID) { type = NavType.LongType }),
+                            "$ROUTE_SPOT/{${SpotEditorViewModel.ARG_SPOT_ID}}" +
+                                "?${SpotEditorViewModel.ARG_WEAK_GPS}={${SpotEditorViewModel.ARG_WEAK_GPS}}",
+                            arguments = listOf(
+                                navArgument(SpotEditorViewModel.ARG_SPOT_ID) { type = NavType.LongType },
+                                navArgument(SpotEditorViewModel.ARG_WEAK_GPS) {
+                                    type = NavType.IntType
+                                    defaultValue = -1
+                                },
+                            ),
                         ) { entry ->
                             SpotEditorScreen(onBack = { entry.back() })
                         }

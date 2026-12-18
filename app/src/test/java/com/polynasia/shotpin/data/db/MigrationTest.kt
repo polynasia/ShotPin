@@ -59,6 +59,26 @@ class MigrationTest {
     }
 
     @Test
+    fun spotsFromSchema3GetNoAccuracyAndNoDirection() = runTest {
+        createSchema(3).use { old ->
+            old.execSQL(
+                "INSERT INTO spots (id, latitude, longitude, description, notes, address, categoryId, createdAt, updatedAt) " +
+                    "VALUES (1, 1.0, 2.0, 'Mill', '', 'Main St 1', NULL, 1000, 2000)",
+            )
+        }
+
+        val db = ShotPinDatabase.build(context)
+        try {
+            val spot = db.spotDao().getAll().single()
+            assertEquals("Main St 1", spot.address)
+            assertEquals(null, spot.accuracyMeters)
+            assertEquals(null, spot.headingDegrees)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun notesSurviveTheMigrationFromSchema2AndTheAddressIsLeftToLookUp() = runTest {
         createSchema(2).use { old ->
             old.execSQL(

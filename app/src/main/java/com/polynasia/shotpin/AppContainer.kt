@@ -12,6 +12,8 @@ import com.polynasia.shotpin.export.DocumentIo
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.location.AddressResolver
 import com.polynasia.shotpin.location.GeocoderAddressLookup
+import com.polynasia.shotpin.location.CompassHeading
+import com.polynasia.shotpin.location.HeadingSource
 import com.polynasia.shotpin.location.LocationProvider
 import com.polynasia.shotpin.map.MapRenderer
 import com.polynasia.shotpin.map.google.GoogleMapRenderer
@@ -37,6 +39,7 @@ class AppContainer(private val context: Context) {
     val backupProgress = MutableStateFlow<BackupProgress?>(null)
     val backgroundResults = Channel<BackgroundResult>(Channel.BUFFERED)
     val locationProvider = LocationProvider(context)
+    val compass: HeadingSource = CompassHeading(context)
     val categoryFilter = CategoryFilter()
     val settings = AppSettings(context)
     val mapFocus = MapFocus()

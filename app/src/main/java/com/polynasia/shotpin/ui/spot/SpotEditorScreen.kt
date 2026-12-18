@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.polynasia.shotpin.location.compassPoint
+import com.polynasia.shotpin.location.COMPASS_POINTS
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,6 +38,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Place
@@ -82,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -125,6 +131,8 @@ fun SpotEditorScreen(
     val noMapAppText = stringResource(R.string.msg_no_map_app)
     val chooserTitle = stringResource(R.string.share_chooser_title)
     val noCameraText = stringResource(R.string.msg_no_camera_app)
+    val noCompassText = stringResource(R.string.msg_no_compass_reading)
+    val resources = LocalResources.current
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val address by viewModel.address.collectAsStateWithLifecycle()
     // Saved by id: rotating to see a landscape photo larger must not close the viewer.
@@ -199,6 +207,9 @@ fun SpotEditorScreen(
     CollectWhenResumed(viewModel.eventFlow) { event ->
         when (event) {
             SpotEditorViewModel.Event.Deleted -> onBack()
+            SpotEditorViewModel.Event.NoCompassReading -> scope.launch { snackbar.showSnackbar(noCompassText) }
+            is SpotEditorViewModel.Event.WeakGps ->
+                scope.launch { snackbar.showSnackbar(resources.getString(R.string.msg_weak_gps, event.accuracyMeters)) }
         }
     }
 
@@ -331,6 +342,24 @@ fun SpotEditorScreen(
                     }
                 }
             }
+
+            state.accuracyMeters?.let { accuracy ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.GpsFixed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.label_gps_accuracy, accuracy.roundToInt()),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            DirectionSection(
+                headingDegrees = state.headingDegrees,
+                hasCompass = viewModel.hasCompass,
+                measuring = state.measuring,
+                onPick = viewModel::onDirectionPicked,
+                onMeasure = viewModel::measureDirection,
+            )
 
             Text(stringResource(R.string.label_photos), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -504,6 +533,52 @@ fun shareSpot(
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(send, chooserTitle))
+}
+
+/**
+ * Viewing direction: the eight compass points (a measured value like 47° stays until one is
+ * picked) and, with a compass, measuring where the phone points now.
+ */
+@Composable
+private fun DirectionSection(
+    headingDegrees: Float?,
+    hasCompass: Boolean,
+    measuring: Boolean,
+    onPick: (Int?) -> Unit,
+    onMeasure: () -> Unit,
+) {
+    val current = headingDegrees?.let { compassPoint(it) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.label_direction), style = MaterialTheme.typography.titleSmall)
+        if (headingDegrees != null && current != null) {
+            Text(
+                stringResource(R.string.label_direction_value, current, headingDegrees.roundToInt() % 360),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = headingDegrees == null,
+            onClick = { onPick(null) },
+            label = { Text(stringResource(R.string.label_direction_none)) },
+        )
+        COMPASS_POINTS.forEachIndexed { index, point ->
+            FilterChip(
+                selected = point == current,
+                onClick = { onPick(index) },
+                label = { Text(point) },
+            )
+        }
+    }
+    if (hasCompass) {
+        OutlinedButton(onClick = onMeasure, enabled = !measuring) {
+            Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.action_measure_direction))
+        }
+    }
 }
 
 /** Multi-line text field with a mic button; [listening] marks the field being dictated into. */

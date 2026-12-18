@@ -1,5 +1,6 @@
 package com.polynasia.shotpin.export
 
+import com.polynasia.shotpin.location.compassPoint
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,6 +15,8 @@ data class ExportSpot(
     val createdAt: Long,
     val notes: String = "",
     val address: String? = null,
+    val headingDegrees: Float? = null,
+    val accuracyMeters: Float? = null,
 )
 
 enum class ExportFormat(val mimeType: String, val extension: String) {
@@ -69,7 +72,7 @@ class SpotExporter(
     }
 
     fun toCsv(spots: List<ExportSpot>): String = buildString {
-        append("Name,Description,Notes,Address,Category,Latitude,Longitude,Created\r\n")
+        append("Name,Description,Notes,Address,Category,Latitude,Longitude,Created,Direction,Accuracy (m)\r\n")
         spots.forEach { spot ->
             append(
                 listOf(
@@ -81,6 +84,8 @@ class SpotExporter(
                     number(spot.latitude),
                     number(spot.longitude),
                     isoTime(spot.createdAt),
+                    spot.headingDegrees?.let { "${compassPoint(it)} ${Math.round(it) % 360}" }.orEmpty(),
+                    spot.accuracyMeters?.let { Math.round(it).toString() }.orEmpty(),
                 ).joinToString(",") { csv(it) },
             ).append("\r\n")
         }

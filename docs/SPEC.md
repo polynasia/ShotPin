@@ -48,13 +48,22 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
 
 ## Spot
 - [done] Fields: position, description, notes, address, category (optional),
-  created/updated time.
+  GPS accuracy and viewing direction (optional), created/updated time.
   The first line of the description is the spot's title (map label, list); notes are
   free text that is not shown there.
 - [done] Address: looked up once from the position (Android geocoder, needs network)
   and stored, short form "Street 1, 12345 Town". A spot saved offline gets it when the
   device is online again or the app is opened again. Shown above the photos in the editor (selectable)
   and as a line in the list.
+- [done] GPS accuracy: stored for spots pinned at a fix and shown in the editor
+  ("GPS accuracy ±8 m"). From ±25 m on, a hint "Weak GPS (±30 m)" follows the pin (once, in
+  the editor it opens; in the quick access window under "Spot saved").
+- [done] Viewing direction (degrees from true north): measured by the compass when pinning
+  at a fix (held upright: where the back camera looks; flat: where the phone's top points).
+  In the editor: shown as "NE, 47°", set by one of the eight compass points or "None" (a
+  measured value stays until one is picked), or "Measure direction" (with a compass) takes
+  where the phone points now. On the map an arrow from the pin shows it; it turns with
+  the map.
 - [done] Edit screen: description and notes, each by text or by voice with its own mic
   (a round button in the accent color: tinted at rest, filled with a stop symbol and the
   field outlined while listening; Android `SpeechRecognizer`, German, on-device if the
@@ -99,7 +108,7 @@ Status markers: **[done]** implemented, **[open]** planned for the MVP.
     (or creation time), description with the notes after a blank line, address, time
     stamp. For Google My Maps (Import into a layer) and Google Earth.
   - CSV (UTF-8, comma): Name, Description, Notes, Address, Category, Latitude, Longitude,
-    Created. In
+    Created, Direction ("NE 47"), Accuracy (m). In
     My Maps, import into a layer and use "Style by: Category" for category colors; also
     for Google Sheets. German Excel needs Data > From Text/CSV (it expects semicolons).
   - My Maps imports at most 2,000 rows per file.

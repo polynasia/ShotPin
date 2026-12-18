@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
+import com.polynasia.shotpin.location.FakeHeading
+import com.polynasia.shotpin.location.Fix
 import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.location.PinHere
 import com.polynasia.shotpin.model.GeoPoint
@@ -42,7 +44,7 @@ class QuickPinViewModelTest {
         override fun hasPrecisePermission() = precise
         override fun isLocationEnabled() = enabled
         override suspend fun currentLocation() = current
-        override suspend fun pinLocation() = current
+        override suspend fun pinLocation() = current?.let { Fix(it, 5f) }
         override suspend fun lastKnownLocation() = current
         override fun locationUpdates() = emptyFlow<GeoPoint>()
     }
@@ -63,7 +65,7 @@ class QuickPinViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.newViewModel() = QuickPinViewModel(location, repository, backgroundScope)
+    private fun TestScope.newViewModel() = QuickPinViewModel(location, FakeHeading(), repository, backgroundScope)
 
     private fun spots() = runBlocking { db.spotDao().getAll() }
 

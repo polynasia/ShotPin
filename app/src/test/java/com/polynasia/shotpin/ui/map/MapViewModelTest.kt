@@ -7,6 +7,8 @@ import com.polynasia.shotpin.data.PhotoStore
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.ShotPinDatabase
 import com.polynasia.shotpin.data.settings.AppSettings
+import com.polynasia.shotpin.location.FakeHeading
+import com.polynasia.shotpin.location.Fix
 import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.map.CameraGesture
 import com.polynasia.shotpin.map.CameraRequest
@@ -61,7 +63,8 @@ class MapViewModelTest {
             delay(fixDelayMillis)
             return current
         }
-        override suspend fun pinLocation() = current
+        var accuracy: Float? = 5f
+        override suspend fun pinLocation() = current?.let { Fix(it, accuracy) }
         var lastKnownDelayMillis = 0L
         override suspend fun lastKnownLocation(): GeoPoint? {
             delay(lastKnownDelayMillis)
@@ -89,7 +92,9 @@ class MapViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun newViewModel() = MapViewModel(repository, location, filter, settings, focus)
+    private val heading = FakeHeading()
+
+    private fun newViewModel() = MapViewModel(repository, location, filter, settings, focus, heading)
 
     private fun spots() = runBlocking { db.spotDao().getAll() }
 
@@ -120,6 +125,40 @@ class MapViewModelTest {
         vm.pin()
         waitFor { spots().isNotEmpty() }
         assertEquals(walkedOn, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun pinWhileFollowingStoresAccuracyAndTrueHeading() = runTest(dispatcher) {
+        heading.magnetic = 40f
+        heading.declination = 3f
+        location.accuracy = 6f
+        val vm = followingViewModel()
+        vm.pin()
+        waitFor { spots().isNotEmpty() && !vm.busy.value }
+        val spot = spots().single()
+        assertEquals(6f, spot.accuracyMeters)
+        assertEquals(43f, spot.headingDegrees)
+        assertEquals(MapViewModel.Event.PinSaved(spot.id, null), vm.eventFlow.first()) // accurate: no hint
+    }
+
+    @Test
+    fun aVagueFixGetsTheWeakGpsHint() = runTest(dispatcher) {
+        location.accuracy = 31.6f
+        val vm = followingViewModel()
+        vm.pin()
+        waitFor { spots().isNotEmpty() && !vm.busy.value }
+        assertEquals(MapViewModel.Event.PinSaved(spots().single().id, 32), vm.eventFlow.first())
+    }
+
+    @Test
+    fun pinAtTheCenterStoresNeitherAccuracyNorHeading() = runTest(dispatcher) {
+        heading.magnetic = 40f
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 18f))
+        vm.pin()
+        waitFor { spots().isNotEmpty() }
+        assertEquals(null, spots().single().accuracyMeters)
+        assertEquals(null, spots().single().headingDegrees)
     }
 
     @Test

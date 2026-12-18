@@ -31,6 +31,9 @@ interface SpotDao {
     )
     suspend fun updateDetails(id: Long, description: String, notes: String, categoryId: Long?, updatedAt: Long)
 
+    @Query("UPDATE spots SET headingDegrees = :headingDegrees, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setHeading(id: Long, headingDegrees: Float?, updatedAt: Long)
+
     @Query("SELECT * FROM spots WHERE address IS NULL ORDER BY id")
     suspend fun withoutAddress(): List<SpotEntity>
 

@@ -23,10 +23,14 @@ class SpotRepository(private val database: ShotPinDatabase, val photoStore: Phot
         description: String = "",
         categoryId: Long? = null,
         now: Long = System.currentTimeMillis(),
+        accuracyMeters: Float? = null,
+        headingDegrees: Float? = null,
     ): Long = spotDao.insert(
         SpotEntity(
             latitude = position.latitude,
             longitude = position.longitude,
+            accuracyMeters = accuracyMeters,
+            headingDegrees = headingDegrees,
             description = description.trim(),
             categoryId = categoryId,
             createdAt = now,
@@ -64,6 +68,9 @@ class SpotRepository(private val database: ShotPinDatabase, val photoStore: Phot
         categoryId: Long?,
         now: Long = System.currentTimeMillis(),
     ) = spotDao.updateDetails(id, description.trim(), notes.trim(), categoryId, now)
+
+    suspend fun setHeading(id: Long, headingDegrees: Float?, now: Long = System.currentTimeMillis()) =
+        spotDao.setHeading(id, headingDegrees, now)
 
     suspend fun spotsWithoutAddress(): List<SpotEntity> = spotDao.withoutAddress()
 

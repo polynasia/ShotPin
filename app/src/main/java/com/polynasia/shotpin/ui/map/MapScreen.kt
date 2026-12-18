@@ -84,6 +84,8 @@ fun MapScreen(
     onShowList: () -> Unit,
     onShowSettings: () -> Unit,
     onOpenSpot: (Long) -> Unit,
+    /** After "Pin": the new spot, with the GPS accuracy if it was too vague to trust. */
+    onOpenPinnedSpot: (Long, Int?) -> Unit,
     viewModel: MapViewModel = viewModel(factory = MapViewModel.Factory),
 ) {
     val markers by viewModel.markers.collectAsStateWithLifecycle()
@@ -193,7 +195,7 @@ fun MapScreen(
     CollectWhenResumed(viewModel.eventFlow) { event ->
         // Snackbars are launched, not awaited: awaiting one would hold back a later PinSaved.
         when (event) {
-            is MapViewModel.Event.PinSaved -> onOpenSpot(event.spotId)
+            is MapViewModel.Event.PinSaved -> onOpenPinnedSpot(event.spotId, event.weakAccuracyMeters)
             MapViewModel.Event.NoLocation -> scope.launch { snackbar.showSnackbar(noLocationText) }
             // Only if the permission was revoked while the map was open.
             MapViewModel.Event.NoPermission -> requestPermission()

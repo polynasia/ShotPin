@@ -9,6 +9,7 @@ import com.polynasia.shotpin.ShotPinApp
 import com.polynasia.shotpin.data.SpotRepository
 import com.polynasia.shotpin.data.db.CategoryEntity
 import com.polynasia.shotpin.data.settings.AppSettings
+import com.polynasia.shotpin.location.HeadingSource
 import com.polynasia.shotpin.location.LocationSource
 import com.polynasia.shotpin.location.PinHere
 import com.polynasia.shotpin.map.CameraGesture
@@ -44,10 +45,12 @@ class MapViewModel(
     private val filter: CategoryFilter,
     private val settings: AppSettings,
     focus: MapFocus,
+    heading: HeadingSource,
 ) : ViewModel() {
 
     sealed interface Event {
-        data class PinSaved(val spotId: Long) : Event
+        /** [weakAccuracyMeters]: a vague fix; the editor the pin opens says so. */
+        data class PinSaved(val spotId: Long, val weakAccuracyMeters: Int? = null) : Event
         data object NoLocation : Event
         data object NoPermission : Event
         data object LocationOff : Event
@@ -82,6 +85,7 @@ class MapViewModel(
                     colorArgb = colors[spot.categoryId] ?: CategoryFilter.UNCATEGORIZED_COLOR,
                     // Undescribed spots (often from quick access) show when they were saved.
                     pillTitle = title.ifBlank { pillTime(spot.createdAt) },
+                    headingDegrees = spot.headingDegrees,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -138,7 +142,7 @@ class MapViewModel(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    private val pinHere = PinHere(location, repository)
+    private val pinHere = PinHere(location, heading, repository)
 
     private val events = Channel<Event>(Channel.BUFFERED)
     val eventFlow = events.receiveAsFlow()
@@ -296,7 +300,7 @@ class MapViewModel(
                 } else {
                     events.send(
                         when (val result = pinHere.save()) {
-                            is PinHere.Result.Saved -> Event.PinSaved(result.spotId)
+                            is PinHere.Result.Saved -> Event.PinSaved(result.spotId, result.weakAccuracyMeters)
                             PinHere.Result.NoPermission -> Event.NoPermission
                             PinHere.Result.LocationOff -> Event.LocationOff
                             PinHere.Result.ApproximateOnly -> Event.ApproximateOnly
@@ -354,6 +358,7 @@ class MapViewModel(
                     container.categoryFilter,
                     container.settings,
                     container.mapFocus,
+                    container.compass,
                 )
             }
         }

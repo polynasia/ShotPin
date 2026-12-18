@@ -13,6 +13,8 @@ data class MapMarker(
     val colorArgb: Int,
     /** Text of the title pill under the pin from [TITLES_MIN_ZOOM] on; never empty. */
     val pillTitle: String = title,
+    /** Viewing direction (degrees from true north), drawn as an arrow from the pin; null: none. */
+    val headingDegrees: Float? = null,
 )
 
 /** Where the camera looks; persisted so the map starts where the user left it. */

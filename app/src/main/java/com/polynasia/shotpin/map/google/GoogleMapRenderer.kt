@@ -1,6 +1,12 @@
 package com.polynasia.shotpin.map.google
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -207,6 +213,25 @@ object GoogleMapRenderer : MapRenderer {
                             TitlePill(title, titleColors)
                         }
                     }
+                    marker.headingDegrees?.let { heading ->
+                        // Flat: turns with the map, so it keeps pointing the real direction.
+                        // Its foot sits on the spot; drawn behind the pin.
+                        MarkerComposable(
+                            heading,
+                            state = rememberUpdatedMarkerState(position = marker.position.toLatLng()),
+                            anchor = Offset(0.5f, 1f),
+                            flat = true,
+                            rotation = heading,
+                            zIndex = -2f,
+                            onClick = {
+                                onMarkerClick()
+                                state.showInfoWindow()
+                                true
+                            },
+                        ) {
+                            DirectionArrow()
+                        }
+                    }
                     if (label?.markerId == marker.id) {
                         LaunchedEffect(label.id) {
                             if (label.id != appliedLabel) {
@@ -217,6 +242,27 @@ object GoogleMapRenderer : MapRenderer {
                     }
                 }
             }
+        }
+    }
+
+    /** Points up (north before rotation); dark with a white edge for maps and satellite alike. */
+    @Composable
+    private fun DirectionArrow() {
+        Canvas(Modifier.size(width = 20.dp, height = 44.dp)) {
+            val cx = size.width / 2
+            val head = Path().apply {
+                moveTo(cx, 0f)
+                lineTo(size.width - 2.dp.toPx(), 12.dp.toPx())
+                lineTo(2.dp.toPx(), 12.dp.toPx())
+                close()
+            }
+            val shaft = { color: Color, width: Float ->
+                drawLine(color, Offset(cx, 10.dp.toPx()), Offset(cx, size.height), strokeWidth = width, cap = StrokeCap.Round)
+            }
+            shaft(Color.White, 6.dp.toPx())
+            drawPath(head, Color.White, style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round))
+            shaft(ARROW, 3.dp.toPx())
+            drawPath(head, ARROW)
         }
     }
 
@@ -237,6 +283,8 @@ object GoogleMapRenderer : MapRenderer {
 }
 
 private const val MIN_ZOOM = 2f
+
+private val ARROW = Color(0xFF263238)
 
 /** Long enough to look like gliding, well below the ~3 s between location updates. */
 private const val FOLLOW_ANIMATION_MS = 1_000

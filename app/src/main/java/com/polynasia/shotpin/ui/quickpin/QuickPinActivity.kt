@@ -212,6 +212,9 @@ private fun QuickPinWindow(
                     }
                     is QuickPinViewModel.State.Saved -> {
                         Text(stringResource(R.string.quick_pin_saved), style = MaterialTheme.typography.titleMedium)
+                        current.weakAccuracyMeters?.let {
+                            Text(stringResource(R.string.msg_weak_gps, it), style = MaterialTheme.typography.bodyMedium)
+                        }
                         Buttons(
                             primary = stringResource(R.string.quick_pin_add_description),
                             onPrimary = { onOpenEditor(current.spotId) },
