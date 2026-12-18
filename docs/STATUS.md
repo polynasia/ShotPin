@@ -65,11 +65,13 @@ Build, lint and unit tests in one run (repo root):
 
 ## Code map
 - `map/MapRenderer.kt`: provider-neutral map API (`MapMarker`, `CameraRequest` move/zoom,
-  `CameraView`, `MapViewType`, `LabelRequest`, draft point, long press, label click,
-  camera idle); `map/google/GoogleMapRenderer.kt` is the only Google Maps code. Provider
-  choice: `AppContainer.mapRenderer`. The draft marker keeps its own `MarkerState` (an
-  updated state would reset it while dragging).
-- `ui/map/MapViewModel.kt`: draft point, pin, start centering (once; cancelled by a list
+  `CameraView`, `MapViewType`, `LabelRequest`, long press, label click, camera idle with
+  "moved by gesture"); `map/google/GoogleMapRenderer.kt` is the only Google Maps code
+  (gesture = `cameraMoveStartedReason` of the move that just ended). Provider choice:
+  `AppContainer.mapRenderer`.
+- `ui/map/MapViewModel.kt`: pick mode (crosshair; decided on gesture idles against the last
+  known location via `ui/map/PickMode`, Web Mercator distance in dp; the screen passes the
+  map's shorter side and draws the crosshair as an overlay), pin at center or here, start centering (once; cancelled by a list
   focus; "no saved view" decided at creation because the map saves its first idle view at
   once), list focus via `ui/map/MapFocus` (app-wide conflated channel), zoom, map type.
   `GoogleMapRenderer` keeps the target of a running animation so quick zoom taps add up
@@ -192,7 +194,7 @@ Build, lint and unit tests in one run (repo root):
 - Backup rules: `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`.
 
 ## Tests
-Last updated in 0.1.29: 107 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 16 `MapViewModelTest`,
+Last updated in 0.1.30: 118 unit tests (9 `AccentPaletteTest`, 5 `AppSettingsTest`, 23 `MapViewModelTest`, 4 `PickModeTest`,
 3 `MapsLinksTest`, 3 `MarkerColorsTest`, 4 `MapTitlesTest`,
 4 `ShotPinDatabaseTest`, 5 `PhotoRepositoryTest`, 4 `CategoryRepositoryTest`,
 13 `BackupManagerTest`, 4 `CategoryFilterTest`, 6 `SpotExporterTest`,
@@ -203,6 +205,7 @@ a suspended test lets `runTest` jump virtual time and run the debounced save, wh
 hide a broken `flush()`.
 
 ## Version history
+- 0.1.30: crosshair pick mode replaces the long-press ring.
 - 0.1.29: at most one hung address lookup on Android 10 to 12.
 - 0.1.28: address lookup retried whenever the app is opened and hardened against
   unexpected errors; "Add description" no longer closes an open camera.

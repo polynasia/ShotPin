@@ -1,7 +1,6 @@
 package com.polynasia.shotpin.map.google
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -9,9 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.derivedStateOf
 import com.polynasia.shotpin.map.TITLES_MIN_ZOOM
 import com.polynasia.shotpin.map.mapTitle
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,7 +18,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -33,13 +28,13 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapType
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerComposable
-import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.polynasia.shotpin.R
@@ -52,7 +47,6 @@ import com.polynasia.shotpin.map.MapViewType
 import com.polynasia.shotpin.map.markerHue
 import com.polynasia.shotpin.model.GeoPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 
 object GoogleMapRenderer : MapRenderer {
@@ -64,13 +58,10 @@ object GoogleMapRenderer : MapRenderer {
         viewType: MapViewType,
         showMyLocation: Boolean,
         darkStyle: Boolean,
-        draftPoint: GeoPoint?,
-        draftColorArgb: Int,
         label: LabelRequest?,
         onMapLongClick: (GeoPoint) -> Unit,
-        onDraftMoved: (GeoPoint) -> Unit,
         onMarkerLabelClick: (Long) -> Unit,
-        onCameraIdle: (CameraView) -> Unit,
+        onCameraIdle: (view: CameraView, byGesture: Boolean) -> Unit,
         modifier: Modifier,
     ) {
         val context = LocalContext.current
@@ -126,7 +117,10 @@ object GoogleMapRenderer : MapRenderer {
                 .filter { moving -> !moving }
                 .collect {
                     val position = cameraState.position
-                    currentOnCameraIdle(CameraView(position.target.toGeoPoint(), position.zoom))
+                    // The reason of the move that just ended; a gesture stopping an animation
+                    // starts a new move with reason GESTURE.
+                    val byGesture = cameraState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE
+                    currentOnCameraIdle(CameraView(position.target.toGeoPoint(), position.zoom), byGesture)
                 }
         }
 
@@ -198,9 +192,6 @@ object GoogleMapRenderer : MapRenderer {
                     }
                 }
             }
-            if (draftPoint != null) {
-                DraftMarker(draftPoint, Color(draftColorArgb), onDraftMoved)
-            }
         }
     }
 
@@ -218,41 +209,6 @@ object GoogleMapRenderer : MapRenderer {
         )
     }
 
-    @Composable
-    private fun DraftMarker(point: GeoPoint, color: Color, onMoved: (GeoPoint) -> Unit) {
-        // Own state, not rememberUpdatedMarkerState: that would reset the position on every
-        // recomposition and make the marker jump back while it is dragged.
-        val state = remember { MarkerState(point.toLatLng()) }
-        LaunchedEffect(point) {
-            if (!state.isDragging) state.position = point.toLatLng()
-        }
-        val currentOnMoved by rememberUpdatedState(onMoved)
-        LaunchedEffect(state) {
-            snapshotFlow { state.isDragging }
-                .distinctUntilChanged()
-                .drop(1)
-                .filter { dragging -> !dragging }
-                .collect { currentOnMoved(state.position.toGeoPoint()) }
-        }
-        MarkerComposable(
-            color,
-            state = state,
-            draggable = true,
-            anchor = Offset(0.5f, 0.5f),
-            zIndex = 10f,
-        ) {
-            // A target ring instead of a pin, so it cannot be mistaken for a saved spot.
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .border(4.dp, color, CircleShape)
-                    .background(color.copy(alpha = 0.25f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(8.dp).background(color, CircleShape))
-            }
-        }
-    }
 }
 
 private const val MIN_ZOOM = 2f

@@ -29,7 +29,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -138,17 +137,18 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pickedPointNeedsNeitherPreciseLocationNorTheSystemSwitch() = runTest(dispatcher) {
+    fun pinAtCenterNeedsNeitherPreciseLocationNorTheSystemSwitch() = runTest(dispatcher) {
         location.precise = false
         location.enabled = false
+        location.current = null
         val vm = newViewModel()
-        val picked = GeoPoint(47.0, 10.0)
-        vm.onMapLongClick(picked)
+        val center = GeoPoint(47.0, 10.0)
+        vm.onCameraIdle(CameraView(center, 18f))
 
-        vm.pin()
+        vm.pin(atCenter = true)
         waitFor { spots().isNotEmpty() }
 
-        assertEquals(picked, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+        assertEquals(center, spots().single().let { GeoPoint(it.latitude, it.longitude) })
     }
 
     @Test
@@ -166,36 +166,129 @@ class MapViewModelTest {
     }
 
     @Test
-    fun pickedPointIsSavedAndClearedEvenWithoutLocation() = runTest(dispatcher) {
-        location.current = null
+    fun pickModeStaysAfterSavingAtCenter() = runTest(dispatcher) {
+        location.lastKnown = here
         val vm = newViewModel()
-        val picked = GeoPoint(47.0, 10.0)
-        vm.onMapLongClick(GeoPoint(46.0, 9.0))
-        vm.onDraftMoved(picked)
+        vm.onCameraIdle(CameraView(GeoPoint(48.2, 11.5), 17f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertTrue(vm.pickMode.value)
 
-        vm.pin()
-        waitFor { spots().isNotEmpty() && vm.draft.value == null }
+        vm.pin(atCenter = true)
+        waitFor { spots().isNotEmpty() && !vm.busy.value }
 
-        assertEquals(picked, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+        assertTrue(vm.pickMode.value)
     }
 
     @Test
-    fun myLocationDropsThePickedPoint() = runTest(dispatcher) {
+    fun gestureAwayFromOwnPositionStartsPickModeAndBackEndsIt() = runTest(dispatcher) {
+        location.lastKnown = here
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(48.101, 11.5), 19f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertTrue(vm.pickMode.value)
+
+        vm.onCameraIdle(CameraView(here, 19f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+    }
+
+    @Test
+    fun drivingOffCenterWithoutAGestureKeepsPinHere() = runTest(dispatcher) {
+        location.lastKnown = GeoPoint(48.2, 11.6) // the user walked or drove on
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f), byGesture = false, mapShortSideDp = 400f)
+        vm.zoomOut()
+        vm.onCameraIdle(CameraView(here, 18f), byGesture = false, mapShortSideDp = 400f)
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+    }
+
+    @Test
+    fun gestureWithoutAKnownPositionStartsPickMode() = runTest(dispatcher) {
+        location.lastKnown = null
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 19f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertTrue(vm.pickMode.value)
+    }
+
+    @Test
+    fun longPressCentersThePointKeepingZoomAndStartsPickMode() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 16f))
+        val pressed = GeoPoint(47.0, 10.0)
+        vm.onMapLongClick(pressed)
+
+        assertTrue(vm.pickMode.value)
+        val move = vm.camera.value as CameraRequest.MoveTo
+        assertEquals(pressed, move.target)
+        assertEquals(16f, move.zoom)
+        assertTrue(move.animate)
+    }
+
+    @Test
+    fun pinPointRightAfterLongPressSavesThePressedPoint() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(here, 17f))
+        val pressed = GeoPoint(47.0, 10.0)
+        vm.onMapLongClick(pressed) // the glide has not ended, no idle yet
+
+        vm.pin(atCenter = true)
+        waitFor { spots().isNotEmpty() }
+
+        assertEquals(pressed, spots().single().let { GeoPoint(it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun panWithoutPermissionDoesNotKeepPickModeAfterTheGrant() = runTest(dispatcher) {
+        location.permission = false
+        val vm = newViewModel()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+
+        location.permission = true
+        vm.onLocationGranted()
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+    }
+
+    @Test
+    fun startCenteringEndsPickModeFromAPanWhileWaiting() = runTest(dispatcher) {
+        location.lastKnown = here
+        location.fixDelayMillis = 2_000
+        val vm = newViewModel()
+        vm.centerOnStart()
+        runCurrent()
+        vm.onCameraIdle(CameraView(GeoPoint(47.0, 10.0), 15f), byGesture = true, mapShortSideDp = 400f)
+        runCurrent()
+        assertTrue(vm.pickMode.value)
+
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertFalse(vm.pickMode.value)
+    }
+
+    @Test
+    fun myLocationEndsPickMode() = runTest(dispatcher) {
         val vm = newViewModel()
         vm.onMapLongClick(GeoPoint(47.0, 10.0))
         vm.centerOnMyLocation()
         runCurrent()
-        assertNull(vm.draft.value)
+        assertFalse(vm.pickMode.value)
         val move = vm.camera.value as CameraRequest.MoveTo
         assertEquals(here, move.target)
         assertEquals(MapViewModel.LOCATION_ZOOM, move.zoom)
     }
 
     @Test
-    fun draftMovesOnlyWhileAPointIsPicked() = runTest(dispatcher) {
+    fun myLocationWithoutAFixKeepsPickMode() = runTest(dispatcher) {
+        location.current = null
         val vm = newViewModel()
-        vm.onDraftMoved(GeoPoint(1.0, 1.0))
-        assertNull(vm.draft.value)
+        vm.onMapLongClick(GeoPoint(47.0, 10.0))
+        vm.centerOnMyLocation()
+        runCurrent()
+        assertTrue(vm.pickMode.value)
     }
 
     @Test

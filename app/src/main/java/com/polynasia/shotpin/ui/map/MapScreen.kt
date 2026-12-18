@@ -5,7 +5,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
@@ -26,8 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -49,7 +48,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -84,7 +87,7 @@ fun MapScreen(
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val camera by viewModel.camera.collectAsStateWithLifecycle()
     val label by viewModel.label.collectAsStateWithLifecycle()
-    val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val pickMode by viewModel.pickMode.collectAsStateWithLifecycle()
     val viewType by viewModel.viewType.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val noDescription = stringResource(R.string.label_no_description)
@@ -96,6 +99,17 @@ fun MapScreen(
     ShowResultsIn(snackbar)
     var hasPermission by remember { mutableStateOf(viewModel.hasLocationPermission()) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
+    // Without permission there is no "here", so the map center is always the target.
+    val crosshair = pickMode || !hasPermission
+    val haptics = LocalHapticFeedback.current
+    var lastCrosshair by remember { mutableStateOf(crosshair) }
+    LaunchedEffect(crosshair) {
+        // Only real switches, not the first composition or a return to the map.
+        if (crosshair != lastCrosshair) {
+            lastCrosshair = crosshair
+            haptics.performHapticFeedback(if (crosshair) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        }
+    }
 
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -126,8 +140,8 @@ fun MapScreen(
         val wasGranted = hasPermission
         hasPermission = result.values.any { it }
         if (hasPermission) {
-            // Only a new grant centers: "Allow" for precise must not move the map or drop a
-            // picked point when the user keeps approximate.
+            // Only a new grant centers: "Allow" for precise must not move the map away from
+            // where the user is picking when they keep approximate.
             if (!wasGranted) viewModel.onLocationGranted()
             if (result[Manifest.permission.ACCESS_FINE_LOCATION] == false &&
                 !viewModel.hasPreciseLocationPermission() &&
@@ -209,38 +223,28 @@ fun MapScreen(
                 ) {
                     Icon(Icons.Filled.MyLocation, stringResource(R.string.action_my_location))
                 }
-                if (draft != null) {
-                    InputChip(
-                        selected = true,
-                        onClick = viewModel::clearDraft,
-                        label = { Text(stringResource(R.string.label_selected_point)) },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Filled.Close,
-                                stringResource(R.string.action_clear_point),
-                                Modifier.size(InputChipDefaults.IconSize),
-                            )
-                        },
-                    )
-                }
                 ExtendedFloatingActionButton(
-                    // A picked point needs no location permission; the current position does.
-                    onClick = { if (draft != null || hasPermission) viewModel.pin() else requestPermission() },
+                    // The map center needs no location permission; the current position does.
+                    onClick = { viewModel.pin(atCenter = crosshair) },
                     icon = {
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Filled.AddLocationAlt, contentDescription = null)
+                            Icon(
+                                if (crosshair) Icons.Filled.FilterCenterFocus else Icons.Filled.AddLocationAlt,
+                                contentDescription = null,
+                            )
                         }
                     },
                     text = {
-                        Text(stringResource(if (draft != null) R.string.action_pin_point else R.string.action_pin_here))
+                        Text(stringResource(if (crosshair) R.string.action_pin_point else R.string.action_pin_here))
                     },
                 )
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
+            val shortSideDp = minOf(maxWidth, maxHeight).value
             mapRenderer.Map(
                 markers = labeledMarkers,
                 camera = camera,
@@ -248,15 +252,15 @@ fun MapScreen(
                 viewType = viewType,
                 showMyLocation = hasPermission,
                 darkStyle = true,
-                draftPoint = draft,
-                draftColorArgb = MaterialTheme.colorScheme.primary.toArgb(),
                 label = label,
                 onMapLongClick = viewModel::onMapLongClick,
-                onDraftMoved = viewModel::onDraftMoved,
                 onMarkerLabelClick = onOpenSpot,
-                onCameraIdle = viewModel::onCameraIdle,
+                onCameraIdle = { view, byGesture -> viewModel.onCameraIdle(view, byGesture, shortSideDp) },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (crosshair) {
+                Crosshair(MaterialTheme.colorScheme.primary, Modifier.align(Alignment.Center))
+            }
             Column(Modifier.fillMaxWidth()) {
                 CategoryFilterRow(
                     categories = categories,
@@ -290,6 +294,27 @@ private fun viewTypeAction(next: MapViewType): Int = when (next) {
 
 private val LOCATION_PERMISSIONS =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** Marks the map center, the point "Pin point" saves. Draws only, so the map keeps all gestures. */
+@Composable
+private fun Crosshair(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(48.dp)) {
+        val c = center
+        val gap = 6.dp.toPx()
+        val arm = 20.dp.toPx()
+        val arms = listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f))
+        // A dark outline under the accent keeps it visible on bright satellite images.
+        listOf(OUTLINE to 4.dp.toPx(), color to 2.dp.toPx()).forEach { (stroke, width) ->
+            arms.forEach { d ->
+                drawLine(stroke, c + d * gap, c + d * arm, strokeWidth = width, cap = StrokeCap.Round)
+            }
+        }
+        drawCircle(OUTLINE, radius = 3.dp.toPx(), center = c)
+        drawCircle(color, radius = 2.dp.toPx(), center = c)
+    }
+}
+
+private val OUTLINE = Color.Black.copy(alpha = 0.6f)
 
 @Composable
 private fun Banner(text: String, action: String? = null, onAction: () -> Unit = {}) {

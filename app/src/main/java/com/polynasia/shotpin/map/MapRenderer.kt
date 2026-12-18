@@ -59,16 +59,12 @@ interface MapRenderer {
         showMyLocation: Boolean,
         /** Dark style for the road map; satellite images look the same either way. */
         darkStyle: Boolean,
-        /** A point picked by long press; drawn distinct from spots and draggable. */
-        draftPoint: GeoPoint?,
-        draftColorArgb: Int,
         label: LabelRequest?,
         onMapLongClick: (GeoPoint) -> Unit,
-        onDraftMoved: (GeoPoint) -> Unit,
         /** The marker's label was tapped (first tap on a marker only shows the label). */
         onMarkerLabelClick: (Long) -> Unit,
-        /** The camera stopped moving. */
-        onCameraIdle: (CameraView) -> Unit,
+        /** The camera stopped moving; byGesture if the user's own gesture moved it. */
+        onCameraIdle: (view: CameraView, byGesture: Boolean) -> Unit,
         modifier: Modifier,
     )
 }

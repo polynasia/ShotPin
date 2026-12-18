@@ -3,8 +3,6 @@
     <string name="app_name">ShotPin</string>
     <string name="action_pin_here">Pin here</string>
     <string name="action_pin_point">Pin point</string>
-    <string name="label_selected_point">Selected point</string>
-    <string name="action_clear_point">Clear selected point</string>
     <string name="action_zoom_in">Zoom in</string>
     <string name="action_zoom_out">Zoom out</string>
     <string name="action_show_road_map">Show road map</string>
